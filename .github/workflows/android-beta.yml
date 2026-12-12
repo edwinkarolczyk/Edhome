@@ -401,6 +401,7 @@ jobs:
       - name: Projekty — regresja
         run: |
           python3 tests/check_projects_contract.py
+          python3 tests/check_project_stability_contract.py
           python3 tests/check_project_task_photos_contract.py
       - name: Capitalized names and titles contract
         run: python3 tests/check_text_entry_capitalization_contract.py

@@ -5666,6 +5666,7 @@ public final class MainActivity extends Activity {
                 "paused".equals(project.status)?"Wstrzymany":"W trakcie"),
             13,false));
         smallButton(summary,"Zmień status",()->showProjectStatusDialog(project.id));
+        smallButton(summary,"Edytuj projekt",()->editProject(project.id));
 
         LinearLayout actions=compactActionRow();
         compactAction(actions,"+ Podprojekt",()->showProjectEditor(project.id));
@@ -6235,7 +6236,9 @@ public final class MainActivity extends Activity {
         due.setHint("RRRR-MM-DD • opcjonalnie");
         due.setFocusable(false);
         due.setOnClickListener(v->{
-            java.time.LocalDate initial=java.time.LocalDate.now();
+            java.time.LocalDate initial;
+            try {initial=java.time.LocalDate.parse(due.getText().toString());}
+            catch(java.time.format.DateTimeParseException invalid) {initial=java.time.LocalDate.now();}
             new DatePickerDialog(this,(picker,y,m,d)->
                 due.setText(java.time.LocalDate.of(y,m+1,d).toString()),
                 initial.getYear(),initial.getMonthValue()-1,
@@ -6245,6 +6248,21 @@ public final class MainActivity extends Activity {
         form.addView(due);
         if(existing!=null)due.setText(existing.dueDate);
         smallButton(form,"Wybierz termin",()->due.performClick());
+        smallButton(form,"Wyczyść termin",()->due.setText(""));
+
+        java.util.ArrayList<Long> parents=new java.util.ArrayList<>();
+        java.util.ArrayList<String> parentLabels=new java.util.ArrayList<>();
+        parents.add(null);parentLabels.add("Bez nadrzędnego (projekt główny)");
+        Spinner parentChoice=new Spinner(this);
+        if(existing!=null){
+            SQLiteDatabase database=db.getReadableDatabase();
+            addProjectParentOptions(database,null,"",ProjectStore.descendantIds(database,existing.id),
+                parents,parentLabels);
+            parentChoice.setAdapter(lightDialogSpinnerAdapter(parentLabels));
+            parentChoice.setSelection(Math.max(0,parents.indexOf(existing.parentId)));
+            form.addView(text("Projekt nadrzędny",14,true));
+            form.addView(parentChoice);
+        }
 
         EditText budget=newTextInput();
         budget.setSingleLine(true);
@@ -6318,9 +6336,11 @@ public final class MainActivity extends Activity {
             +"koszt robocizny, własny planer i zapisane przypomnienia.",12,false));
         lightDialogForm(form);
 
+        ScrollView projectFormScroll=new ScrollView(this);
+        projectFormScroll.addView(form);
         AlertDialog dialog=new AlertDialog.Builder(this)
             .setTitle(existing!=null?"Edytuj projekt":parent==null?"Nowy projekt":"Nowy podprojekt")
-            .setView(form).setNegativeButton("Anuluj",null)
+            .setView(projectFormScroll).setNegativeButton("Anuluj",null)
             .setPositiveButton(existing!=null?"Zapisz":"Utwórz",null).create();
         if(existing!=null){
             smallButton(form,"📷 Zmień miniaturkę projektu",()->{
@@ -6344,27 +6364,29 @@ public final class MainActivity extends Activity {
                     if(hourlyRate!=null&&hourlyRate>ProjectLaborCalculator.MAX_HOURLY_RATE_GROSZ)
                         throw new IllegalArgumentException("Stawka może wynosić maksymalnie 1 000 000 zł/h.");
                     long id;
-                    if(existing!=null){
-                        id=existing.id;
-                        String value=ProjectStore.STATUSES[status.getSelectedItemPosition()];
-                        ProjectStore.updateProject(db.getWritableDatabase(),id,
-                            name.getText().toString(),
-                            placeIds.get(place.getSelectedItemPosition()),
-                            memberIds.get(member.getSelectedItemPosition()),
-                            due.getText().toString(),budgetGrosz,value);
-                        DiagnosticLog.event("PROJECT_UPDATED","id="+id);
-                    }else{
-                        id=ProjectStore.addProject(db.getWritableDatabase(),
-                            name.getText().toString(),parentId,
-                            placeIds.get(place.getSelectedItemPosition()),
-                            memberIds.get(member.getSelectedItemPosition()),
-                            due.getText().toString(),budgetGrosz);
-                        DiagnosticLog.event("PROJECT_CREATED","id="+id);
-                        selectedProjectId=id;
-                    }
-                    ProjectStore.setLaborRate(db.getWritableDatabase(),id,hourlyRate);
-                    ProjectStore.setShowInMainTasks(db.getWritableDatabase(),
-                        id,showInMain.isChecked());
+                    SQLiteDatabase database=db.getWritableDatabase();
+                    database.beginTransaction();
+                    try {
+                        if(existing!=null){
+                            id=existing.id;
+                            String value=ProjectStore.STATUSES[status.getSelectedItemPosition()];
+                            ProjectStore.updateProject(database,id,name.getText().toString(),
+                                placeIds.get(place.getSelectedItemPosition()),
+                                memberIds.get(member.getSelectedItemPosition()),
+                                due.getText().toString(),budgetGrosz,value);
+                            ProjectStore.moveProject(database,id,parents.get(parentChoice.getSelectedItemPosition()));
+                        }else{
+                            id=ProjectStore.addProject(database,name.getText().toString(),parentId,
+                                placeIds.get(place.getSelectedItemPosition()),
+                                memberIds.get(member.getSelectedItemPosition()),
+                                due.getText().toString(),budgetGrosz);
+                        }
+                        ProjectStore.setLaborRate(database,id,hourlyRate);
+                        ProjectStore.setShowInMainTasks(database,id,showInMain.isChecked());
+                        database.setTransactionSuccessful();
+                    }finally {database.endTransaction();}
+                    if(existing==null)selectedProjectId=id;
+                    DiagnosticLog.event(existing==null?"PROJECT_CREATED":"PROJECT_UPDATED","id="+id);
                     dialog.dismiss();
                     render();
                 } catch(Exception error) {
@@ -6373,6 +6395,16 @@ public final class MainActivity extends Activity {
                 }
             }));
         dialog.show();
+    }
+
+    private void addProjectParentOptions(SQLiteDatabase database,Long parent,String prefix,
+            java.util.Set<Long> excluded,java.util.List<Long> ids,java.util.List<String> labels) {
+        for(ProjectStore.Project item:ProjectStore.children(database,parent)) {
+            if(excluded.contains(item.id)||ids.contains(item.id))continue;
+            String label=prefix+item.name;
+            ids.add(item.id);labels.add(label);
+            addProjectParentOptions(database,item.id,label+" / ",excluded,ids,labels);
+        }
     }
 
     private void showProjectStatusDialog(long projectId) {
@@ -8160,12 +8192,19 @@ public final class MainActivity extends Activity {
     }
 
     private void requestReopenTask(long taskId,Runnable afterSuccess) {
-        java.util.List<ProjectStore.TaskRef> affected=
-            ProjectStore.completedDependents(db.getReadableDatabase(),taskId);
+        SQLiteDatabase database=db.getReadableDatabase();
+        java.util.List<ProjectStore.TaskRef> affected=ProjectStore.completedDependents(database,taskId);
+        java.util.ArrayList<Long> taskIds=new java.util.ArrayList<>();
+        taskIds.add(taskId);
+        for(ProjectStore.TaskRef task:affected)taskIds.add(task.id);
+        java.util.List<ProjectStore.Project> closed;
+        try {closed=ProjectStore.closedProjectsForReopen(database,taskIds);}
+        catch(Exception error){alert(error.getMessage());render();return;}
+        java.util.Set<Long> approvedProjects=new java.util.HashSet<>();
+        for(ProjectStore.Project project:closed)approvedProjects.add(project.id);
         Runnable apply=()->{
             try {
-                if(affected.isEmpty())db.reopenTask(taskId);
-                else db.reopenTaskCascade(taskId);
+                db.reopenTaskCascade(taskId,taskIds,approvedProjects);
                 ReminderReceiver.schedule(this);
                 DiagnosticLog.event("TASK_REOPENED_WITH_DEPENDENTS",
                     "task="+taskId+" affected="+affected.size());
@@ -8177,20 +8216,24 @@ public final class MainActivity extends Activity {
                 render();
             }
         };
-        if(affected.isEmpty()){apply.run();return;}
-        StringBuilder message=new StringBuilder(
-            "Od tej czynności zależą zakończone prace. "
-                +"Cofnięcie musi objąć również je, aby zachować kolejność prac:\n");
+        if(affected.isEmpty()&&closed.isEmpty()){apply.run();return;}
+        StringBuilder message=new StringBuilder();
+        if(!closed.isEmpty()) {
+            message.append("Aby znów móc pracować, te projekty wrócą do statusu „W trakcie”:");
+            for(ProjectStore.Project project:closed)message.append("\n• ").append(project.name);
+            message.append("\n\n");
+        }
+        if(!affected.isEmpty())message.append("Cofnięcie obejmie również zależne wykonania:");
         for(int i=0;i<Math.min(5,affected.size());i++)
             message.append("\n• ").append(affected.get(i).title);
         if(affected.size()>5)
             message.append("\n• +").append(affected.size()-5).append(" kolejnych");
         message.append("\n\nHistoria poprzednich wykonań pozostanie zachowana.");
         new AlertDialog.Builder(this)
-            .setTitle("Cofnąć powiązane wykonania?")
+            .setTitle(closed.isEmpty()?"Cofnąć powiązane wykonania?":"Wznowić projekt i cofnąć wykonanie?")
             .setMessage(message.toString())
             .setNegativeButton("Anuluj",(dialog,which)->render())
-            .setPositiveButton("Cofnij razem",(dialog,which)->apply.run())
+            .setPositiveButton(closed.isEmpty()?"Cofnij razem":"Wznów i cofnij",(dialog,which)->apply.run())
             .setOnCancelListener(ignored->render())
             .show();
     }
@@ -27170,26 +27213,24 @@ public final class MainActivity extends Activity {
             }
         }
 
-        void reopenTask(long id) {
-            SQLiteDatabase database=getWritableDatabase();
-            if(!ProjectStore.completedDependents(database,id).isEmpty())
-                throw new IllegalArgumentException(
-                    "Późniejsze czynności są już zakończone. Cofnij je razem.");
-            ContentValues values = new ContentValues();
-            values.put("done", 0);
-            database.update("tasks",values,
-                "id=? AND repeat_rule='once'",new String[]{Long.toString(id)});
-        }
-
-        void reopenTaskCascade(long id) {
+        void reopenTaskCascade(long id,java.util.List<Long> approvedTasks,
+                java.util.Set<Long> approvedProjects) {
             SQLiteDatabase database=getWritableDatabase();
             database.beginTransaction();
             try {
-                java.util.List<ProjectStore.TaskRef> dependents=
-                    ProjectStore.completedDependents(database,id);
                 java.util.ArrayList<Long> ids=new java.util.ArrayList<>();
                 ids.add(id);
-                for(ProjectStore.TaskRef task:dependents)ids.add(task.id);
+                for(ProjectStore.TaskRef task:ProjectStore.completedDependents(database,id))
+                    ids.add(task.id);
+                if(!new java.util.HashSet<>(approvedTasks).containsAll(ids))
+                    throw new IllegalArgumentException("Zależności się zmieniły. Spróbuj ponownie.");
+                java.util.List<ProjectStore.Project> closed=
+                    ProjectStore.closedProjectsForReopen(database,ids);
+                for(ProjectStore.Project project:closed) {
+                    if(!approvedProjects.contains(project.id))
+                        throw new IllegalArgumentException("Status projektu się zmienił. Spróbuj ponownie.");
+                    ProjectStore.setStatus(database,project.id,"active");
+                }
                 ContentValues changed=new ContentValues();
                 changed.put("done",0);
                 for(Long taskId:ids) {

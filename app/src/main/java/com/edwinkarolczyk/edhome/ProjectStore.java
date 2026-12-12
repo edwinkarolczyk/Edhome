@@ -324,7 +324,8 @@ final class ProjectStore {
     /** Edycja zachowuje identyfikator i wszystkie powiązania projektu. */
     static void updateProject(SQLiteDatabase db,long id,String rawName,
             Long placeId,Long assigneeId,String dueDate,Long budgetGrosz,String status) {
-        if(find(db,id)==null)throw new IllegalArgumentException("Projekt już nie istnieje.");
+        Project existing=find(db,id);
+        if(existing==null)throw new IllegalArgumentException("Projekt już nie istnieje.");
         String name=TextEntryRules.capitalizeLabel(rawName);
         if(name.isEmpty()||name.length()>160)
             throw new IllegalArgumentException("Podaj nazwę projektu 1–160 znaków.");
@@ -335,7 +336,7 @@ final class ProjectStore {
             throw new IllegalArgumentException("Budżet nie może być ujemny.");
         db.beginTransaction();
         try {
-            setStatus(db,id,status);
+            if(!existing.status.equals(status))setStatus(db,id,status);
             ContentValues v=new ContentValues();
             v.put("name",name);
             if(placeId==null)v.putNull("place_id");else v.put("place_id",placeId);
@@ -793,7 +794,8 @@ final class ProjectStore {
             sessionId=c.getLong(0);
             started=c.getLong(1);
         }
-        long ended=System.currentTimeMillis();
+        // The wall clock can move backwards. Close the session without billing negative time.
+        long ended=Math.max(started,System.currentTimeMillis());
         int minutes=(int)Math.max(1L,Math.round(Math.max(0L,ended-started)/60000.0));
         ContentValues v=new ContentValues();
         v.put("ended_at",ended);
@@ -864,6 +866,72 @@ final class ProjectStore {
             return c.moveToFirst()
                 ?new TaskRef(c.getLong(0),c.getLong(1),c.getString(2)):null;
         }
+    }
+
+    /** Returns the closed projects that need reopening before these tasks can be reopened. */
+    static List<Project> closedProjectsForReopen(SQLiteDatabase db, List<Long> tasks) {
+        java.util.LinkedHashMap<Long,Project> closed=new java.util.LinkedHashMap<>();
+        for(Long task:tasks) {
+            Set<Long> seen=new HashSet<>();
+            Long id=taskProjectId(db,task);
+            while(id!=null) {
+                if(!seen.add(id))
+                    throw new IllegalStateException("Wykryto pętlę w hierarchii projektów.");
+                Project project=find(db,id);
+                if(project==null)throw new IllegalStateException("Projekt czynności już nie istnieje.");
+                if("paused".equals(project.status))
+                    throw new IllegalArgumentException("Projekt „"+project.name
+                        +"” jest wstrzymany. Ustaw go najpierw jako „W trakcie”.");
+                if("done".equals(project.status))closed.put(project.id,project);
+                id=project.parentId;
+            }
+        }
+        return new ArrayList<>(closed.values());
+    }
+
+    /** Updates only the project hierarchy, never task IDs or historical sessions. */
+    static void moveProject(SQLiteDatabase db,long id,Long parent) {
+        Project current=find(db,id);
+        if(current==null)throw new IllegalArgumentException("Projekt już nie istnieje.");
+        if(java.util.Objects.equals(current.parentId,parent))return;
+        Set<Long> tree=descendantIds(db,id);
+        Long candidate=parent;
+        Set<Long> seen=new HashSet<>();
+        Project closed=null;
+        while(candidate!=null) {
+            if(tree.contains(candidate)||!seen.add(candidate))
+                throw new IllegalArgumentException("Nie można przenieść projektu do jego podprojektu.");
+            Project target=find(db,candidate);
+            if(target==null)throw new IllegalArgumentException("Projekt nadrzędny już nie istnieje.");
+            if("done".equals(target.status))closed=target;
+            candidate=target.parentId;
+        }
+        if(closed!=null) {
+            try(Cursor c=db.rawQuery("SELECT 1 FROM tasks WHERE done=0 AND project_id IN ("
+                    +inClause(tree)+") LIMIT 1",args(tree))) {
+                if(c.moveToFirst())throw new IllegalArgumentException("Projekt „"+closed.name
+                    +"” jest zakończony. Ustaw go najpierw jako „W trakcie”.");
+            }
+        }
+        long newRoot=parent==null?id:rootProjectId(db,parent);
+        if(rootProjectId(db,id)!=newRoot) {
+            try(Cursor c=db.rawQuery("SELECT t.project_id,p.project_id FROM "
+                    +"project_task_dependencies d JOIN tasks t ON t.id=d.task_id "
+                    +"JOIN tasks p ON p.id=d.depends_on_task_id",null)) {
+                while(c.moveToNext()) {
+                    long task=c.getLong(0),prereq=c.getLong(1);
+                    if(tree.contains(task)==tree.contains(prereq))continue;
+                    long outside=tree.contains(task)?prereq:task;
+                    if(outside<=0L||rootProjectId(db,outside)!=newRoot)
+                        throw new IllegalArgumentException("Przeniesienie rozdzieli zależne "
+                            +"czynności między dwa projekty główne. Zmień najpierw zależności.");
+                }
+            }
+        }
+        ContentValues value=new ContentValues();
+        if(parent==null)value.putNull("parent_id");else value.put("parent_id",parent);
+        if(db.update("projects",value,"id=?",new String[]{Long.toString(id)})!=1)
+            throw new IllegalStateException("Nie udało się przenieść projektu.");
     }
 
     static String projectWorkBlockReason(SQLiteDatabase db,long taskId) {

@@ -8,9 +8,10 @@ pdf = (ROOT / "desktop/src/main/java/com/edhome/desktop/DesktopReportPdf.java").
 gradle = (ROOT / "desktop/build.gradle").read_text(encoding="utf-8")
 workflow = (ROOT / ".github/workflows/desktop-beta.yml").read_text(encoding="utf-8")
 
-assert 'DESKTOP_VERSION = "0.7.0.146"' in desktop
-assert "version = '0.7.0.146'" in gradle
-assert 'DESKTOP_VERSION: "0.7.0.146"' in workflow
+import re
+version = re.search(r'DESKTOP_VERSION = "([^"]+)"', desktop).group(1)
+assert f"version = '{version}'" in gradle
+assert f'DESKTOP_VERSION: "{version}"' in workflow
 assert 'actionButton("▣ PDF")' in desktop
 assert "showDesktopProjectPdfReport(project)" in desktop
 for marker in (

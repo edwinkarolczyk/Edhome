@@ -32,7 +32,7 @@ required={
     'DATABASE_MIGRATED_50_TO_51_PROJECT_VISIBILITY',
     'Pokazuj czynności projektu w głównej liście',
     'showInMain.setChecked(existing==null',
-    'ProjectStore.setShowInMainTasks(db.getWritableDatabase()',
+    'ProjectStore.setShowInMainTasks(database',
     'condition+=taskVisibility;',
     'Zaległe w głównej liście: ',
     'showProjectPlanSuggestions(long projectId)',
@@ -71,7 +71,7 @@ for label,src in [("project",project),("android",main),("planner",planner),
     for token in required[label]:
         assert token in src,(label,token)
 assert 'displayTasks(SQLiteDatabase db,long projectId,String sortMode)' in project
-assert 'setLaborRate(db.getWritableDatabase(),id,hourlyRate);' in main
+assert 'setLaborRate(database,id,hourlyRate);' in main
 
 db=sqlite3.connect(":memory:")
 db.executescript("""

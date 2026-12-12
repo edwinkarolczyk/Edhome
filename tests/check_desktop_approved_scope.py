@@ -94,7 +94,7 @@ for marker in ("Usuń cel","paycheck_goal_allocations","Usuń zaznaczone"):
 for marker in ("paycheckDashboardStats", "paycheckMetricCard",
                "paycheckTransactionsView", "editPaycheckCategory",
                "paycheckMerchantStatsPanel", "paycheckCategoryStatsPanel",
-               "Ostatnie transakcje", 'tabs.addTab("Sklepy"',
+               'tabs.addTab("Transakcje", paycheckTransactionsView())', 'tabs.addTab("Sklepy"',
                'tabs.addTab("Kategorie"'):
     assert marker in desktop, f"Missing PayCheck dashboard UX: {marker}"
 print("EDHOME Desktop future budget wizard: PASS")

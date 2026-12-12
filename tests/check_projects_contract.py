@@ -278,7 +278,7 @@ assert 'requestReopenTask(id,()->' in main
 assert 'private void requestReopenTask(long taskId,Runnable afterSuccess)' in main
 assert 'if(afterSuccess!=null)afterSuccess.run();' in main
 assert 'ProjectStore.completedDependents' in main
-assert 'void reopenTaskCascade(long id)' in main
+assert 'void reopenTaskCascade(long id,java.util.List<Long> approvedTasks,' in main
 assert 'Cofnąć powiązane wykonania?' in main
 assert 'Historia poprzednich wykonań pozostanie zachowana.' in main
 # P1: formularz z kontekstem podprojektu nie pozwala wybrać obcego projektu.

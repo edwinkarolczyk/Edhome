@@ -69,7 +69,7 @@ import java.util.zip.ZipInputStream;
 public final class EdhomeDesktop extends JFrame {
     private static final int PORT = 45823;
     private static final int PAIR_PORT = 45824;
-    private static final String DESKTOP_VERSION = "0.7.0.147";
+    private static final String DESKTOP_VERSION = "0.7.0.148";
     private static final String ANDROID_COMPAT_VERSION = "0.8.0.44";
     private static final int HUB_FIREWALL_RULE_VERSION = 2;
     private static final Color APP_BG = new Color(16, 20, 27);
@@ -1627,15 +1627,11 @@ public final class EdhomeDesktop extends JFrame {
     }
 
 
-    private void showDesktopProjectPdfReport(JsonObject project) {
+    private JsonArray desktopProjectReportRows(JsonObject project,long now) {
         long projectId=longValue(project,"id");
         JsonArray rows=new JsonArray();
         addProjectReportRow(rows,"RAPORT PROJEKTU",
             "EDHOME • "+value(project,"name")+" • "+java.time.LocalDate.now());
-        addProjectReportRow(rows,"INFORMACJE",
-            "Status: "+friendlyValue("status",project)
-                +" • Termin: "+(value(project,"due_date").isBlank()?"—":value(project,"due_date")),
-            value(project,"thumbnail_base64"));
         java.util.Set<Long> ids=new java.util.HashSet<>();
         ids.add(projectId);
         for(JsonElement element:table("projects")) {
@@ -1643,6 +1639,25 @@ public final class EdhomeDesktop extends JFrame {
             long id=longValue(element.getAsJsonObject(),"id");
             if(id!=projectId&&desktopProjectDescendsFrom(id,projectId))ids.add(id);
         }
+        long spent=0L,planned=0L;
+        for(JsonElement element:table("project_costs")) {
+            if(!element.isJsonObject())continue;
+            JsonObject cost=element.getAsJsonObject();
+            if(!ids.contains(longValue(cost,"project_id")))continue;
+            long amount=desktopProjectCostValue(cost);
+            if("planned".equals(value(cost,"status")))planned=Math.addExact(planned,amount);
+            else spent=Math.addExact(spent,amount);
+        }
+        long labor=desktopLaborCost(projectId,0L,now);
+        addProjectReportRow(rows,"PODSUMOWANIE KOSZTÓW",
+            "Łącznie: "+money(Long.toString(Math.addExact(spent,labor)))
+                +" • Robocizna: "+money(Long.toString(labor))
+                +" • Materiały i zakupy: "+money(Long.toString(spent))
+                +" • Planowane (poza sumą): "+money(Long.toString(planned)));
+        addProjectReportRow(rows,"INFORMACJE",
+            "Status: "+friendlyValue("status",project)
+                +" • Termin: "+(value(project,"due_date").isBlank()?"—":value(project,"due_date")),
+            value(project,"thumbnail_base64"));
         java.util.Map<Long,String> names=new java.util.HashMap<>();
         int done=0,total=0,worked=0,plannedTime=0;
         for(JsonElement element:table("tasks")) {
@@ -1679,23 +1694,16 @@ public final class EdhomeDesktop extends JFrame {
                     +(value(session,"worked_minutes").isBlank()?"Sesja aktywna":
                         formatMinutes(intValue(session,"worked_minutes"))));
         }
-        long all=0L,spent=0L,planned=0L;
         for(JsonElement element:table("project_costs")) {
             if(!element.isJsonObject())continue;
             JsonObject cost=element.getAsJsonObject();
             if(!ids.contains(longValue(cost,"project_id")))continue;
             long amount=desktopProjectCostValue(cost);
-            all=Math.addExact(all,amount);
             String status=value(cost,"status");
-            if("planned".equals(status))planned=Math.addExact(planned,amount);
-            else spent=Math.addExact(spent,amount);
             addProjectReportRow(rows,"WYDATEK • "+value(cost,"name"),
                 money(Long.toString(amount))+" • "+desktopProjectCostStatus(status)
                     +(value(cost,"note").isBlank()?"":" • "+value(cost,"note")));
         }
-        addProjectReportRow(rows,"PODSUMOWANIE WYDATKÓW",
-            "Wszystkie: "+money(Long.toString(all))+" • Poniesione: "
-                +money(Long.toString(spent))+" • Planowane: "+money(Long.toString(planned)));
         int historyCount=0;
         for(JsonElement element:table("task_history")) {
             if(!element.isJsonObject())continue;
@@ -1713,9 +1721,14 @@ public final class EdhomeDesktop extends JFrame {
         addProjectReportRow(rows,"UWAGA",
             "Raport przedstawia zapisane dane dostępne w EDHOME Desktop. "
                 +"Nie odtwarza zmian, których aplikacja nie zapisała.");
+        return rows;
+    }
+
+    private void showDesktopProjectPdfReport(JsonObject project) {
         String reportTitle="Raport projektu • "+value(project,"name");
         String[][] columns={{"Pozycja","name"},{"Szczegóły","details"}};
         try {
+            JsonArray rows=desktopProjectReportRows(project,System.currentTimeMillis());
             byte[] pdf=DesktopReportPdf.table(reportTitle,rows,columns);
             java.nio.file.Path saved=DesktopQrLabels.savePdf(this,pdf);
             if(saved==null)return;
@@ -2558,9 +2571,10 @@ public final class EdhomeDesktop extends JFrame {
             long end=value(session,"ended_at").isBlank()
                 ?Math.max(now,start):longValue(session,"ended_at");
             long rate=longValue(session,"hourly_rate_grosz");
-            if(start<0||end<start||rate<0||rate>100_000_000L)
+            if(start<0||rate<0||rate>100_000_000L)
                 throw new IllegalArgumentException("Nieprawidłowa sesja pracy.");
-            java.math.BigInteger weight=java.math.BigInteger.valueOf(end-start)
+            // Older Desktop versions could record an end before the start.
+            java.math.BigInteger weight=java.math.BigInteger.valueOf(Math.max(start,end)-start)
                 .multiply(java.math.BigInteger.valueOf(rate));
             java.math.BigInteger old=weights.get(taskId);
             weights.put(taskId,old==null?weight:old.add(weight));
@@ -2739,8 +2753,8 @@ public final class EdhomeDesktop extends JFrame {
             showSection("Projekty");
             return;
         }
-        long ended = System.currentTimeMillis();
         long started = longValue(session,"started_at");
+        long ended = Math.max(started,System.currentTimeMillis());
         int minutes = (int)Math.max(1L,
             Math.round(Math.max(0L,ended-started)/60000.0));
         session.addProperty("ended_at",ended);
@@ -2817,6 +2831,28 @@ public final class EdhomeDesktop extends JFrame {
         return completed;
     }
 
+    private java.util.Collection<JsonObject> desktopClosedProjectsForReopen(
+            java.util.List<JsonObject> tasks) {
+        java.util.Map<Long,JsonObject> closed=new java.util.LinkedHashMap<>();
+        for(JsonObject task:tasks) {
+            long projectId=longValue(task,"project_id");
+            java.util.Set<Long> seen=new java.util.HashSet<>();
+            while(projectId>0L) {
+                if(!seen.add(projectId))
+                    throw new IllegalArgumentException("Wykryto pętlę w hierarchii projektów.");
+                JsonObject project=desktopProjectById(projectId);
+                if(project==null)throw new IllegalArgumentException("Projekt czynności już nie istnieje.");
+                String status=value(project,"status");
+                if("paused".equals(status))
+                    throw new IllegalArgumentException("Projekt „"+value(project,"name")
+                        +"” jest wstrzymany. Ustaw go najpierw jako „W trakcie”.");
+                if("done".equals(status))closed.put(projectId,project);
+                projectId=longValue(project,"parent_id");
+            }
+        }
+        return closed.values();
+    }
+
     private void toggleDesktopProjectCompletion(JsonObject task) {
         long id=longValue(task,"id");
         boolean done=intValue(task,"done")!=0;
@@ -2843,30 +2879,39 @@ public final class EdhomeDesktop extends JFrame {
                 return;
             }
         } else {
-            java.util.List<JsonObject> cascade=desktopCompletedDependents(id);
-            for(JsonObject dependent:cascade) {
-                if(!"once".equals(value(dependent,"repeat_rule"))) {
-                    JOptionPane.showMessageDialog(this,
-                        "Jedna z zależnych czynności jest cykliczna. "
-                            +"Nie można bezpiecznie cofnąć całego łańcucha.");
-                    return;
+            try {
+                java.util.List<JsonObject> cascade=desktopCompletedDependents(id);
+                java.util.List<JsonObject> tasksToReopen=new ArrayList<>(cascade);
+                tasksToReopen.add(task);
+                for(JsonObject dependent:tasksToReopen) {
+                    if(!"once".equals(value(dependent,"repeat_rule")))
+                        throw new IllegalArgumentException(
+                            "Nie można cofnąć wykonania czynności cyklicznej.");
                 }
-            }
-            if(!cascade.isEmpty()) {
-                StringBuilder msg=new StringBuilder(
-                    "Cofnięcie tej czynności wymaga też cofnięcia "
-                        +cascade.size()+" zakończonych prac:\n");
-                for(int i=0;i<Math.min(cascade.size(),5);i++)
-                    msg.append("\n• ").append(value(cascade.get(i),"title"));
-                if(cascade.size()>5)
-                    msg.append("\n• +").append(cascade.size()-5).append(" kolejnych");
-                msg.append("\n\nHistoria wykonania pozostanie zachowana.");
-                int decision=JOptionPane.showConfirmDialog(this,msg.toString(),
-                    "Cofnąć zależne wykonania?",
-                    JOptionPane.YES_NO_OPTION,JOptionPane.WARNING_MESSAGE);
-                if(decision!=JOptionPane.YES_OPTION)return;
-                for(JsonObject dependent:cascade)
-                    dependent.addProperty("done",0);
+                java.util.Collection<JsonObject> closed=desktopClosedProjectsForReopen(tasksToReopen);
+                if(!cascade.isEmpty()||!closed.isEmpty()) {
+                    StringBuilder msg=new StringBuilder();
+                    if(!closed.isEmpty()) {
+                        msg.append("Te projekty wrócą do statusu „W trakcie”:");
+                        for(JsonObject project:closed)
+                            msg.append("\n• ").append(value(project,"name"));
+                        msg.append("\n\n");
+                    }
+                    if(!cascade.isEmpty())msg.append("Cofnięcie obejmie również zależne wykonania:");
+                    for(int i=0;i<Math.min(cascade.size(),5);i++)
+                        msg.append("\n• ").append(value(cascade.get(i),"title"));
+                    if(cascade.size()>5)msg.append("\n• +").append(cascade.size()-5).append(" kolejnych");
+                    msg.append("\n\nHistoria wykonania pozostanie zachowana.");
+                    int decision=JOptionPane.showConfirmDialog(this,msg.toString(),
+                        closed.isEmpty()?"Cofnąć zależne wykonania?":"Wznowić projekt i cofnąć wykonanie?",
+                        JOptionPane.YES_NO_OPTION,JOptionPane.WARNING_MESSAGE);
+                    if(decision!=JOptionPane.YES_OPTION)return;
+                }
+                for(JsonObject project:closed)project.addProperty("status","active");
+                for(JsonObject dependent:cascade)dependent.addProperty("done",0);
+            } catch(IllegalStateException|IllegalArgumentException invalid) {
+                JOptionPane.showMessageDialog(this,rootMessage(invalid));
+                return;
             }
         }
         task.addProperty("done",done?0:1);
@@ -3311,6 +3356,7 @@ public final class EdhomeDesktop extends JFrame {
                 "Status","status",
                 "Termin","due_date",
                 "Budżet [zł]","budget_grosz",
+                "Stawka robocizny [zł/h]","labor_rate_grosz",
                 "Pokazuj czynności w głównych listach (1/0)","show_in_main_tasks"))) return;
         if (isNew) table("projects").add(row);
         markDirty();
@@ -3318,7 +3364,7 @@ public final class EdhomeDesktop extends JFrame {
         showSection("Projekty");
     }
 
-    private void validateDesktopProjectRow(JsonObject row) {
+    private void validateDesktopProjectRow(JsonObject row,JsonObject before) {
         if(row.has("show_in_main_tasks")
                 &&intValue(row,"show_in_main_tasks")!=0
                 &&intValue(row,"show_in_main_tasks")!=1)
@@ -3338,8 +3384,12 @@ public final class EdhomeDesktop extends JFrame {
         if (!budget.isBlank() && Long.parseLong(budget) < 0)
             throw new IllegalArgumentException("Budżet nie może być ujemny.");
 
+        String rate=value(row,"labor_rate_grosz");
+        if(!rate.isBlank()&&(Long.parseLong(rate)<0||Long.parseLong(rate)>100_000_000L))
+            throw new IllegalArgumentException("Stawka robocizny musi być w zakresie 0–1 000 000 zł/h.");
         long id = longValue(row,"id");
-        if("done".equals(status) && id>0L) {
+        boolean exists=desktopProjectById(id)!=null;
+        if("done".equals(status) && (!exists||!"done".equals(value(before,"status")))) {
             int open=0;
             for(JsonElement element:table("tasks")) {
                 if(!element.isJsonObject())continue;
@@ -3355,20 +3405,57 @@ public final class EdhomeDesktop extends JFrame {
                         +open+" niewykonanych czynności.");
         }
         long parent = longValue(row,"parent_id");
-        if (parent <= 0) return;
-        if (parent == id)
-            throw new IllegalArgumentException("Projekt nie może być swoim projektem nadrzędnym.");
+        if(exists&&parent==longValue(before,"parent_id"))return;
         java.util.Set<Long> seen = new java.util.HashSet<>();
         seen.add(id);
         long cursor = parent;
-        for (int depth=0; depth<128 && cursor>0; depth++) {
+        long root=id;
+        JsonObject closed=null;
+        while(cursor>0) {
             if (!seen.add(cursor))
                 throw new IllegalArgumentException("Nie można utworzyć pętli w drzewie projektów.");
             JsonObject parentRow = desktopProjectById(cursor);
             if (parentRow == null)
                 throw new IllegalArgumentException("Projekt nadrzędny już nie istnieje.");
-            cursor = longValue(parentRow,"parent_id");
+            if("done".equals(value(parentRow,"status")))closed=parentRow;
+            root=cursor;
+            cursor=longValue(parentRow,"parent_id");
         }
+        if(closed!=null)for(JsonElement item:table("tasks")) {
+            if(!item.isJsonObject())continue;
+            JsonObject task=item.getAsJsonObject();
+            long owner=longValue(task,"project_id");
+            if(intValue(task,"done")==0&&(owner==id||desktopProjectDescendsFrom(owner,id)))
+                throw new IllegalArgumentException("Projekt „"+value(closed,"name")
+                    +"” jest zakończony. Ustaw go najpierw jako „W trakcie”.");
+        }
+        if(exists&&root!=desktopProjectRoot(id, before)) {
+            for(JsonElement item:table("project_task_dependencies")) {
+                if(!item.isJsonObject())continue;
+                JsonObject dependency=item.getAsJsonObject();
+                JsonObject task=desktopTaskById(longValue(dependency,"task_id"));
+                JsonObject required=desktopTaskById(longValue(dependency,"depends_on_task_id"));
+                if(task==null||required==null)continue;
+                long a=longValue(task,"project_id"), b=longValue(required,"project_id");
+                boolean insideA=a==id||desktopProjectDescendsFrom(a,id);
+                boolean insideB=b==id||desktopProjectDescendsFrom(b,id);
+                if(insideA!=insideB&&desktopProjectRoot(insideA?b:a, before)!=root)
+                    throw new IllegalArgumentException("Przeniesienie rozdzieli zależne "
+                        +"czynności między dwa projekty główne. Zmień najpierw zależności.");
+            }
+        }
+    }
+
+    private long desktopProjectRoot(long id,JsonObject before) {
+        java.util.Set<Long> seen=new java.util.HashSet<>();
+        while(id>0&&seen.add(id)) {
+            JsonObject row=id==longValue(before,"id")?before:desktopProjectById(id);
+            if(row==null)return 0L;
+            long next=longValue(row,"parent_id");
+            if(next<=0)return id;
+            id=next;
+        }
+        return 0L;
     }
 
     private boolean desktopProjectDescendsFrom(long candidate,long ancestor) {
@@ -3394,7 +3481,7 @@ public final class EdhomeDesktop extends JFrame {
             if (!element.isJsonObject()) continue;
             JsonObject candidate = element.getAsJsonObject();
             long id = longValue(candidate,"id");
-            if (id <= 0 || id == ownId) continue;
+            if (id <= 0 || id == ownId || desktopProjectDescendsFrom(id,ownId)) continue;
             options.add(new Choice(Long.toString(id),desktopProjectPath(candidate)));
         }
         JComboBox<Choice> combo = new JComboBox<>(options.toArray(new Choice[0]));
@@ -10388,7 +10475,8 @@ public final class EdhomeDesktop extends JFrame {
             }
         }
         if ("category".equals(key)) return friendlyValueStaticCategory(raw);
-        if ("amount_grosz".equals(key) || "budget_grosz".equals(key)) return money(raw);
+        if ("amount_grosz".equals(key) || "budget_grosz".equals(key)
+                || "labor_rate_grosz".equals(key)) return money(raw);
         if ("qty_milli".equals(key)) return milli(raw);
         if (key.endsWith("_at")) return timeValue(raw);
         return raw;
@@ -10507,7 +10595,7 @@ public final class EdhomeDesktop extends JFrame {
                 applyEditor(row, entry.getKey(), entry.getValue());
             if (row.has("budget_grosz") && row.has("parent_id")
                     && row.has("status") && row.has("created_at"))
-                validateDesktopProjectRow(row);
+                validateDesktopProjectRow(row,before);
             if(storageRow) {
                 if(storageRowLive&&!value(before,"kind").equals(value(row,"kind")))
                     throw new IllegalArgumentException(
@@ -10754,7 +10842,8 @@ public final class EdhomeDesktop extends JFrame {
         }
 
         JTextField field = new JTextField();
-        if ("amount_grosz".equals(key) || "budget_grosz".equals(key)) {
+        if ("amount_grosz".equals(key) || "budget_grosz".equals(key)
+                || "labor_rate_grosz".equals(key)) {
             try {
                 field.setText(java.math.BigDecimal.valueOf(
                     Long.parseLong(raw), 2).toPlainString());
@@ -10849,7 +10938,8 @@ public final class EdhomeDesktop extends JFrame {
         }
 
         String text = ((JTextField) editor).getText().trim();
-        if ("amount_grosz".equals(key) || "budget_grosz".equals(key)) {
+        if ("amount_grosz".equals(key) || "budget_grosz".equals(key)
+                || "labor_rate_grosz".equals(key)) {
             if (text.isBlank()) {
                 row.add(key, com.google.gson.JsonNull.INSTANCE);
                 return;

@@ -14,5 +14,5 @@ assert 'PREFS.getLong("project_last_active_task_"+projectId,0L)' in detail
 assert "Ostatnio aktywna czynność:" in detail
 start = source.split("private void startDesktopProjectWork", 1)[1].split("private void stopDesktopProjectWork", 1)[0]
 assert 'PREFS.putLong("project_last_active_task_"+activeProjectId,taskId)' in start
-assert "activeProjectId=longValue(activeProject,\"parent_id\")" in start
+assert 'activeProjectId=activeProject==null?0L:longValue(activeProject,"parent_id")' in start
 print("Desktop project live search and last active task: PASS")

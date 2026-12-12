@@ -1,3 +1,10 @@
+## 2026-12-12 — Stabilizacja Projektów (Android Beta 0.8.1.177 / Desktop Beta 0.7.0.148)
+
+- Cofanie wykonania w zakończonym projekcie pokazuje powiązane prace i wznowi wskazane projekty dopiero po potwierdzeniu. Historia zostaje zachowana. Wstrzymane projekty wymagają świadomej zmiany statusu.
+- STOP zamyka pomiar po cofnięciu zegara, bez naliczania robocizny z ujemnego przedziału.
+- PDF Desktop pokazuje na pierwszej stronie sumę robocizny i poniesionych kosztów. Planowane zakupy są wskazane osobno.
+- Android: dodano przycisk edycji wewnątrz projektu, zmianę projektu nadrzędnego oraz czyszczenie terminu. Desktop: stawka robocizny w formularzu projektu. Przeniesienie chroni przed pętlą w hierarchii i zerwaniem zależności.
+
 ## 2026-12-12 — Alarmy czynności (Android Beta 0.8.1.176)
 
 - Czynności przypadające na tę samą porę dzielą jeden dźwięk i wibrację; każda zachowuje kartę i niezależne akcje.

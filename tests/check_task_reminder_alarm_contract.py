@@ -42,7 +42,8 @@ assert ("if (!legacy && !plannerOnly && singleTaskId > 0L)\n"
         "            addTaskActions(context, builder, singleTaskId, firedValue);") in receive_method
 assert 'smallButton(form, "Wybierz godzinę", () -> reminderHour.performClick())' in main
 assert 'ACTION_REQUEST_SCHEDULE_EXACT_ALARM' in main
-assert 'versionCode 369' in gradle and "versionName '0.8.1.176'" in gradle
+import re
+assert int(re.search(r"versionCode (\d+)", gradle).group(1)) >= 369
 
 print("task reminder exact-alarm contract OK")
 
