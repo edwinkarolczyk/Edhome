@@ -3530,6 +3530,29 @@ public final class MainActivity extends Activity {
                 + "przypomnienia włączysz w Ustawieniach.");
     }
 
+    private void confirmApplyPastelHomePreset() {
+        new AlertDialog.Builder(this)
+            .setTitle("Zastosować układ Pastelowy • Styl 1?")
+            .setMessage("Zmienią się motyw, kolejność i liczba miejsc na stronie Start. "
+                +"Zachowasz własne grafiki, podpisy, szerokości, ukryte skróty i dane.")
+            .setNegativeButton("Anuluj",null)
+            .setPositiveButton("Zastosuj",(dialog,which)->{
+                java.util.List<String> existing=allHomeTiles();
+                java.util.Map<String,String> targets=new java.util.HashMap<>();
+                for (String id : existing) targets.put(id,homeTileTarget(id));
+                SharedPreferences.Editor editor=prefs.edit();
+                EdhomeApplication.writeHomePreset(editor,prefs.getAll(),
+                    HomeScreenPreset.orderedExisting(existing,targets));
+                if (!editor.commit()) {
+                    alert("Nie zapisano układu Start.");
+                    return;
+                }
+                homeShowcasePage=0;
+                homeEditMode=false;
+                goHome();
+            }).show();
+    }
+
     private void ensureFloorPlanShellTileSeeded() {
         if (prefs.getBoolean("floorplan_shell_seeded_v1", false)) return;
         java.util.List<String> order = HomeTileCatalog.canonical(
@@ -24272,6 +24295,10 @@ public final class MainActivity extends Activity {
         if("appearance".equals(selected)) {
         LinearLayout appearance=settingsAccordion("appearance","Wygląd i kafelki",
             "Motyw, interfejs, ikony oraz gesty na panelu głównym.",true);
+
+        if (BetaUpdater.isBeta())
+            smallButton(appearance,"Układ Pastelowy • Styl 1 (3 × 8)",
+                this::confirmApplyPastelHomePreset);
 
         appearance.addView(text("Interfejs EDHOME",14,true));
         Spinner interfaceChoice=new Spinner(this);

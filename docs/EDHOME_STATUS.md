@@ -1,3 +1,10 @@
+## 2026-12-12 — Ekran Start po instalacji (Android Beta 0.8.1.178)
+
+- Nowy domyślny Start: Pastelowy, 3 kolumny i 24 miejsca na stronie, pełne grafiki Styl 1. Pierwszy rząd: Czynności, Projekty, Kalendarz.
+- Na aktualizacji układ jest podmieniany tylko wtedy, gdy poprzedni pozostał fabryczny. Własne kafelki, grafiki i ustawienia nie są nadpisywane automatycznie.
+- Ustawienia → Wygląd i kafelki → Układ Pastelowy • Styl 1 (3 × 8) pozwala zastosować układ ręcznie, zachowując własne grafiki, podpisy, szerokości, ukryte skróty i dane.
+- Kafelek Projekty ma grafikę Styl 1 w APK dla małego kafelka. Wcześniej zaimportowana grafika ma pierwszeństwo. Windows i Stable bez zmian.
+
 ## 2026-12-12 — Stabilizacja Projektów (Android Beta 0.8.1.177 / Desktop Beta 0.7.0.148)
 
 - Cofanie wykonania w zakończonym projekcie pokazuje powiązane prace i wznowi wskazane projekty dopiero po potwierdzeniu. Historia zostaje zachowana. Wstrzymane projekty wymagają świadomej zmiany statusu.

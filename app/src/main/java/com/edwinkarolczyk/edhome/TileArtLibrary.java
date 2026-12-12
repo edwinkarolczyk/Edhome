@@ -65,14 +65,33 @@ final class TileArtLibrary {
         return new File(new File(root(context),style),target+suffix);
     }
 
+    private static final String PROJECTS_STYLE_1_ASSET="EDHOME_PROJECTS_STYLE1.webp";
+
+    private static boolean hasProjectsDefault(String target,String style,int span){
+        return span==1&&"projects".equals(target)&&STYLE_1.equals(style);
+    }
+
     static boolean available(Context context,String target,String style,int span){
         File f=file(context,target,style,span);
-        return f!=null&&f.isFile()&&f.length()>0;
+        return (f!=null&&f.isFile()&&f.length()>0) || hasProjectsDefault(target,style,span);
     }
 
     static Bitmap bitmap(Context context,String target,String style,int span){
         File f=file(context,target,style,span);
-        return f==null||!f.isFile()?null:BitmapFactory.decodeFile(f.getAbsolutePath());
+        if(f!=null&&f.isFile()) {
+            Bitmap userArtwork=BitmapFactory.decodeFile(f.getAbsolutePath());
+            if(userArtwork!=null)return userArtwork;
+        }
+        // Keep any previously imported Projects artwork; use the signed APK
+        // fallback on a new install without reinstalling the existing library.
+        if(hasProjectsDefault(target,style,span)){
+            try(InputStream asset=context.getAssets().open(PROJECTS_STYLE_1_ASSET)){
+                return BitmapFactory.decodeStream(asset);
+            }catch(java.io.IOException unavailable){
+                DiagnosticLog.error("HOME_PROJECTS_STYLE1_ASSET",unavailable);
+            }
+        }
+        return null;
     }
 
     static String availabilityLabel(Context context,String target,String style,int span){

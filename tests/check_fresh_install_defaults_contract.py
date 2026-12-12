@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """EDHOME Beta: profil pierwszej instalacji i zachowanie ustawień po ZIP."""
 from pathlib import Path
+from zipfile import ZipFile
+import re
+import subprocess
+import tempfile
 
 root=Path(__file__).resolve().parents[1]
 source=root/"app/src/main/java/com/edwinkarolczyk/edhome"
@@ -9,7 +13,7 @@ backup=(source/"DataBackup.java").read_text(encoding="utf-8")
 main=(source/"MainActivity.java").read_text(encoding="utf-8")
 manifest=(root/"app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 
-# Absolutnie nie inicjalizuj presetu w Stable / na aktualizowanym telefonie.
+# Nie uruchamiaj konfiguracji profilu w Stable ani na aktualizowanym telefonie.
 for token in (
     'if (!BuildConfig.DIAGNOSTICS_ENABLED) return;',
     '"edhome_beta_prefs"',
@@ -77,4 +81,26 @@ for field,pref in fields.items():
     assert '"'+field+'"' in backup
 assert 'if (settings.has(key) && !(settings.get(key) instanceof Boolean))' in backup
 assert 'if (!restored.commit())' in backup
+# Ensure that no new startup rules mutate module data, hidden shortcuts or a ZIP.
+assert 'HomeScreenPreset.canUpgradeUntouched(saved,UiSkin.PASTEL)' in app
+assert 'writeHomePreset(editor,prefs.getAll(),HomeScreenPreset.TILE_ORDER)' in app
+assert 'this::confirmApplyPastelHomePreset' in main
+assert 'HomeScreenPreset.orderedExisting(existing,targets)' in main
+assert '.putString(HomeTileCatalog.ORDER_KEY,HomeTileCatalog.encode(order))' in app
+art=(source/"TileArtLibrary.java").read_text(encoding="utf-8")
+assert art.index("if(userArtwork!=null)return userArtwork;") < art.index("open(PROJECTS_STYLE_1_ASSET)")
+assets=root/"app/src/main/assets"
+project_art=(assets/"EDHOME_PROJECTS_STYLE1.webp").read_bytes()
+assert project_art[:4]==b"RIFF" and project_art[8:12]==b"WEBP"
+preset=(source/"HomeScreenPreset.java").read_text(encoding="utf-8").split("TILE_ORDER",1)[1].split("));",1)[0]
+with ZipFile(assets/"EDHOME_TILE_ART_BUILTIN_COMPACT.zip") as bundle:
+    for target in re.findall(r'"([a-z_]+)"',preset):
+        if target != "projects":
+            assert f"style1/{target}_1p.webp" in bundle.namelist()
+with tempfile.TemporaryDirectory() as out:
+    subprocess.run(["javac","-encoding","UTF-8","-d",out,
+        *(str(source/f"{name}.java") for name in (
+            "HomeTileOrder","HomeTileCatalog","HomeTileLayout","HomeScreenPreset")),
+        str(root/"tests/task_rules/HomeScreenPresetSmoke.java")],check=True)
+    subprocess.run(["java","-cp",out,"com.edwinkarolczyk.edhome.HomeScreenPresetSmoke"],check=True)
 print("EDHOME Beta: preset świeżej instalacji, upgrade/ZIP i reguły skanera OK")
