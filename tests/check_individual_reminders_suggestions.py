@@ -15,11 +15,13 @@ workflow = (root / ".github/workflows/suggestions-beta.yml").read_text(
     encoding="utf-8"
 )
 
-# Zwykłe przypomnienie 08:00: każde niezależnie, bez zbiorczego notificationId.
-legacy = receiver.split("if(legacy) {\n            // Bez podsumowania", 1)[1].split(
+# Karty 08:00 są niezależne, ale na Becie tylko podsumowanie daje sygnał.
+legacy = receiver.split("if(legacy) {\n            // Each task", 1)[1].split(
     "boolean proposalsReady=", 1
 )[0]
 assert "for(DailyTask task:dailyTasks)notifyDailyTask" in legacy
+assert "notifyDailySummary" in legacy
+assert "grouped ? SILENT_CHANNEL : CHANNEL_ID" in receiver
 assert "pref.edit()" in legacy and '"reminder_legacy_day"' in legacy
 assert "notifyPlanning(context,notifications,planning.suggested," in legacy
 assert 'notifications.notify("edhome-task-"+task.id,ALARM_ID,builder.build())' in receiver

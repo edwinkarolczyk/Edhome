@@ -4,7 +4,6 @@ import android.app.Notification;
 import androidx.core.app.NotificationCompat;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.widget.RemoteViews;
 import android.app.Service;
 import android.content.Context;
@@ -15,6 +14,10 @@ import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.ArrayList;
+import java.util.List;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
@@ -24,24 +27,78 @@ public final class TaskAlarmService extends Service {
     static final String ACTION_START = "com.edwinkarolczyk.edhome.START_TASK_ALARM";
     private static final String CHANNEL = "edhome-task-alarm-ringing-v1";
     private static final int NOTIFICATION_ID = 7138;
+    private static TaskAlarmService active;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final TaskAlarmBatch ringingTasks = new TaskAlarmBatch();
+    private final Runnable timeout = () -> {
+        DiagnosticLog.event("TASK_ALARM_AUTO_STOP_10MIN");
+        finishBatch(); // The individual task cards stay in the notification shade.
+    };
     private MediaPlayer player;
     private Vibrator vibrator;
 
+    @Override public void onCreate() {
+        super.onCreate();
+        active = this;
+    }
+
+    // These are called on the app's main thread; never start a stopped foreground
+    // service to dismiss a notification. A completed task must not mute siblings.
+    static void removeTask(long id, String occurrence) {
+        if (active == null || !active.ringingTasks.remove(id, occurrence)) return;
+        if (active.ringingTasks.isEmpty()) active.finishBatch();
+        else active.updateNotification();
+    }
+
+    static void muteAll() {
+        if (active != null) active.finishBatch();
+    }
+
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null || !ACTION_START.equals(intent.getAction())) {
-            stopRinging();
-            stopSelf();
+            finishBatch();
             return START_NOT_STICKY;
         }
         long taskId = intent.getLongExtra("task_id", -1L);
         String occurrence = intent.getStringExtra("occurrence");
         String title = intent.getStringExtra("task_title");
         if (title == null || title.trim().isEmpty()) title = "Czynność";
+        if (taskId <= 0 || occurrence == null || !ReminderReceiver.shouldRing(this, taskId, occurrence)) {
+            if (ringingTasks.isEmpty()) {
+                // startForegroundService must be acknowledged even if this delivery
+                // became stale while Android was starting the process/service.
+                createSilentChannel();
+                startForeground(NOTIFICATION_ID, new NotificationCompat.Builder(this, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_edhome).setContentTitle("EDHOME").build());
+                finishBatch();
+            }
+            return START_NOT_STICKY;
+        }
+        boolean first = ringingTasks.join(taskId, title, occurrence);
         createSilentChannel();
-        startForeground(NOTIFICATION_ID, buildNotification(title, taskId, occurrence));
-        startRinging();
-        DiagnosticLog.event("TASK_ALARM_RINGING_STARTED", "task=" + taskId);
+        if (first) {
+            startForeground(NOTIFICATION_ID, buildNotification());
+            handler.postDelayed(timeout, TaskAlarmBatch.MAX_RINGING_MS);
+            startRinging();
+            DiagnosticLog.event("TASK_ALARM_RINGING_STARTED", "task=" + taskId);
+        } else {
+            updateNotification();
+            DiagnosticLog.event("TASK_ALARM_BATCH_JOIN", "task=" + taskId);
+        }
         return START_NOT_STICKY;
+    }
+
+    private void updateNotification() {
+        NotificationManager manager = (NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
+    }
+
+    private void finishBatch() {
+        handler.removeCallbacks(timeout);
+        ringingTasks.clear();
+        stopPlayback();
+        stopForeground(true);
+        stopSelf();
     }
 
     private void createSilentChannel() {
@@ -55,35 +112,36 @@ public final class TaskAlarmService extends Service {
         manager.createNotificationChannel(channel);
     }
 
-    private Notification buildNotification(String title, long id, String occurrence) {
+    private Notification buildNotification() {
+        List<TaskAlarmBatch.Entry> entries = ringingTasks.snapshot();
+        TaskAlarmBatch.Entry first = entries.get(0);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL);
         RemoteViews expanded = new RemoteViews(getPackageName(),
             R.layout.notification_task_alarm_snooze);
-        expanded.setTextViewText(R.id.task_alarm_title,
-            title + " — alarm dzwoni");
+        ArrayList<String> names = new ArrayList<>();
+        for (TaskAlarmBatch.Entry entry : entries) names.add(entry.title);
+        int count = names.size();
+        String title = count == 1 ? first.title : count + " czynności";
+        String detail = count == 1 ? first.title : android.text.TextUtils.join(
+            " • ", names.subList(0, Math.min(3, count))) + (count > 3 ? " …" : "");
+        expanded.setTextViewText(R.id.task_alarm_title, detail + " — alarm dzwoni");
+        expanded.setTextViewText(R.id.task_alarm_snooze_label, count == 1
+            ? "Odłóż alarm:" : "Drzemka dla: " + first.title);
         int[] minutes = new int[]{5, 10, 15, 30, 60};
         int[] buttonIds = new int[]{R.id.task_snooze_5, R.id.task_snooze_10,
             R.id.task_snooze_15, R.id.task_snooze_30, R.id.task_snooze_60};
         for (int i = 0; i < minutes.length; i++) {
-            Intent snooze = new Intent(this, ReminderReceiver.class)
-                .setAction("com.edwinkarolczyk.edhome.SNOOZE_TASK_ALERT")
-                .putExtra("task_id", id).putExtra("occurrence", occurrence)
-                .putExtra("snooze_minutes", minutes[i]);
-            PendingIntent pending = PendingIntent.getBroadcast(this,
-                7141 + minutes[i], snooze,
-                PendingIntent.FLAG_UPDATE_CURRENT | LegacyCompat.immutableFlag());
-            expanded.setOnClickPendingIntent(buttonIds[i], pending);
+            expanded.setOnClickPendingIntent(buttonIds[i],
+                ReminderReceiver.snoozeAction(this, first.id, first.occurrence, minutes[i]));
         }
-        Intent stop = new Intent(this, ReminderReceiver.class)
-            .setAction("com.edwinkarolczyk.edhome.DISMISS_TASK_ALERT")
-            .putExtra("task_id", id);
-        PendingIntent stopPending = PendingIntent.getBroadcast(this, 7139,
-            stop, PendingIntent.FLAG_UPDATE_CURRENT | LegacyCompat.immutableFlag());
-        expanded.setOnClickPendingIntent(R.id.task_alarm_mute, stopPending);
+        expanded.setOnClickPendingIntent(R.id.task_alarm_mute,
+            ReminderReceiver.muteAllAction(this));
         return builder.setSmallIcon(R.drawable.ic_edhome)
             .setContentTitle("EDHOME • ALARM")
-            .setContentText(title + " — rozwiń, aby wybrać drzemkę")
+            .setContentText(title + " — rozwiń, aby wyciszyć lub odłożyć")
             .setCategory(Notification.CATEGORY_ALARM)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setOnlyAlertOnce(true)
             .setOngoing(true).setAutoCancel(false)
             .setCustomBigContentView(expanded)
             .build();
@@ -136,12 +194,11 @@ public final class TaskAlarmService extends Service {
         }
     }
 
-    private void stopRinging() {
+    @Override public void onDestroy() {
+        if (active == this) active = null;
+        handler.removeCallbacks(timeout);
         stopPlayback();
-        NotificationManager manager = (NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager != null) manager.cancel(NOTIFICATION_ID);
+        super.onDestroy();
     }
-
-    @Override public void onDestroy() { stopRinging(); super.onDestroy(); }
     @Override public IBinder onBind(Intent intent) { return null; }
 }

@@ -243,6 +243,11 @@ public final class MainActivity extends Activity {
         return true;
     }
 
+    private void completeTaskAndStopReminder(long id) {
+        db.completeTask(id);
+        ReminderReceiver.stopTaskReminder(this, id);
+    }
+
     private boolean completeTaskFromReminderIntent(Intent intent) {
         if (intent == null || !"com.edwinkarolczyk.edhome.COMPLETE_TASK_FROM_REMINDER"
                 .equals(intent.getAction())) return false;
@@ -251,12 +256,7 @@ public final class MainActivity extends Activity {
         intent.removeExtra("task_id");
         if (taskId <= 0L || !unlocked || db == null || root == null) return true;
         try {
-            db.completeTask(taskId);
-            android.app.NotificationManager notifications =
-                (android.app.NotificationManager)getSystemService(
-                    Context.NOTIFICATION_SERVICE);
-            if (notifications != null)
-                notifications.cancel("edhome-task-" + taskId, 7125);
+            completeTaskAndStopReminder(taskId);
             ReminderReceiver.schedule(this);
             DiagnosticLog.event("TASK_COMPLETED_FROM_REMINDER");
             android.widget.Toast.makeText(this, "Czynność oznaczona jako wykonana",
@@ -6194,6 +6194,7 @@ public final class MainActivity extends Activity {
                     ProjectStore.deleteProjectTree(db.getWritableDatabase(),project.id);
                     for(Long taskId:tasks) {
                         ReminderReceiver.cancelTask(this,taskId);
+                        ReminderReceiver.stopTaskReminder(this,taskId);
                         ProjectWorkNotification.cancel(this,taskId);
                     }
                     selectedProjectId=0;
@@ -6911,7 +6912,7 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 try {
-                    db.completeTask(taskId);
+                    completeTaskAndStopReminder(taskId);
                     ReminderReceiver.schedule(this);
                     DiagnosticLog.event("PROJECT_TASK_COMPLETED","task="+taskId);
                     check.setEnabled(false);
@@ -7122,6 +7123,7 @@ public final class MainActivity extends Activity {
                     ReminderReceiver.cancelTask(this,taskId);
                     ProjectWorkNotification.cancel(this,taskId);
                     db.deleteTask(taskId);
+                    ReminderReceiver.stopTaskReminder(this,taskId);
                     DiagnosticLog.event("PROJECT_TASK_DELETED",
                         "task="+taskId+" broken_dependents="+dependents.size());
                     render();
@@ -8274,7 +8276,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             try {
-                db.completeTask(id);
+                completeTaskAndStopReminder(id);
                 DiagnosticLog.event("TASK_COMPLETED");
                 ReminderReceiver.schedule(this);
                 check.setEnabled(false);
@@ -8299,6 +8301,7 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Usuń", (dialog, which) -> {
                     ReminderReceiver.cancelTask(this, id);
                     db.deleteTask(id);
+                    ReminderReceiver.stopTaskReminder(this,id);
                     DiagnosticLog.event("TASK_DELETED");
                     render();
                 }).show());
@@ -9842,7 +9845,7 @@ public final class MainActivity extends Activity {
                         date.getText().toString(),note.getText().toString());
                     Long taskId=GardenStore.linkedTaskId(db.getReadableDatabase(),
                         plantingId,stage);
-                    if(taskId!=null) db.completeTask(taskId);
+                    if(taskId!=null) completeTaskAndStopReminder(taskId);
                     ReminderReceiver.schedule(this);
                     DiagnosticLog.event("GARDEN_STAGE_DONE","stage="+stage);
                     render();
@@ -9883,7 +9886,7 @@ public final class MainActivity extends Activity {
                         (String)unit.getSelectedItem(),note.getText().toString());
                     Long taskId=GardenStore.linkedTaskId(db.getReadableDatabase(),
                         plantingId,"harvest");
-                    if(taskId!=null) db.completeTask(taskId);
+                    if(taskId!=null) completeTaskAndStopReminder(taskId);
                     ReminderReceiver.schedule(this);
                     DiagnosticLog.event("GARDEN_HARVEST_ADDED");
                     render();

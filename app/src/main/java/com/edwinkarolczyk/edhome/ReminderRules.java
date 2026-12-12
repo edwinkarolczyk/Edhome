@@ -42,6 +42,14 @@ final class ReminderRules {
             day, time, quietStart, quietEnd);
     }
 
+    static long snoozeDeadline(long now, int minutes) {
+        return now + Math.max(1, Math.min(120, minutes)) * 60_000L;
+    }
+
+    static long resumeSnoozeAt(long now, long deadline) {
+        return deadline > now ? deadline : now + 1_000L;
+    }
+
     static LocalDateTime nextAllowed(LocalDateTime candidate) {
         return nextAllowed(candidate,
             QuietHoursRules.DEFAULT_START, QuietHoursRules.DEFAULT_END);

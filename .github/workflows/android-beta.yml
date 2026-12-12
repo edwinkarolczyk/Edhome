@@ -142,9 +142,12 @@ jobs:
           javac -d "$RUNNER_TEMP/reminders" \
             app/src/main/java/com/edwinkarolczyk/edhome/QuietHoursRules.java \
             app/src/main/java/com/edwinkarolczyk/edhome/ReminderRules.java \
-            tests/task_rules/ReminderRulesSmoke.java
+            app/src/main/java/com/edwinkarolczyk/edhome/TaskAlarmBatch.java \
+            tests/task_rules/ReminderRulesSmoke.java tests/task_rules/TaskAlarmBatchSmoke.java
           java -cp "$RUNNER_TEMP/reminders" \
             com.edwinkarolczyk.edhome.ReminderRulesSmoke
+          java -cp "$RUNNER_TEMP/reminders" \
+            com.edwinkarolczyk.edhome.TaskAlarmBatchSmoke
       - name: Reminder receiver and backup contract
         run: |
           python3 tests/check_reminder_contract.py

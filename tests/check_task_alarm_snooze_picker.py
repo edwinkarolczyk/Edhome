@@ -9,7 +9,9 @@ for minutes in (5, 10, 15, 30, 60):
     assert f'R.id.task_snooze_{minutes}' in service
     assert f'android:id="@+id/task_snooze_{minutes}"' in layout
 assert 'R.id.task_alarm_mute' in service and 'android:id="@+id/task_alarm_mute"' in layout
-assert 'Math.max(1, Math.min(120,' in receiver
+assert 'ReminderRules.snoozeDeadline' in receiver
+assert 'ReminderRules.resumeSnoozeAt' in receiver
+assert 'reminder_snooze_until_' in receiver and 'reminder_snooze_key_' in receiver
 assert 'snooze_minutes' in receiver
 assert '.putExtra("occurrence", firedValue)' in receiver
 assert 'REMINDER_ALERT_DISMISSED' in receiver

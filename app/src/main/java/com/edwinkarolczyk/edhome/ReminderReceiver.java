@@ -36,6 +36,13 @@ public final class ReminderReceiver extends BroadcastReceiver {
         "com.edwinkarolczyk.edhome.DISMISS_TASK_ALERT";
     private static final String ACTION_SNOOZE_ALERT =
         "com.edwinkarolczyk.edhome.SNOOZE_TASK_ALERT";
+    private static final String ACTION_MUTE_ALL =
+        "com.edwinkarolczyk.edhome.MUTE_ALL_TASK_ALARMS";
+    private static final String SILENT_CHANNEL = "edhome-task-alarm-cards-v1";
+    private static final String DAILY_GROUP = "edhome-daily-task-reminders";
+    private static final int DAILY_SUMMARY_ID = 7127;
+    // Receiver and foreground service run on the same main thread/process.
+    private static final java.util.Map<Long, String> pendingRings = new java.util.HashMap<>();
     private static final String CHANNEL_ID = "edhome-task-due-alert-v3";
     private static final int ALARM_ID = 7125;
     private static final int PLAN_ALARM_ID = 7126;
@@ -58,10 +65,44 @@ public final class ReminderReceiver extends BroadcastReceiver {
     private static PendingIntent alertAction(Context context, String action,
             long taskId, String occurrence, int offset) {
         Intent intent = new Intent(context, ReminderReceiver.class)
-            .setAction(action).putExtra("task_id", taskId);
+            .setAction(action).putExtra("task_id", taskId)
+            .setData(android.net.Uri.parse("edhome://reminder/control/" + taskId
+                + "/" + android.net.Uri.encode(occurrence == null ? "" : occurrence)));
         if (occurrence != null) intent.putExtra("occurrence", occurrence);
         return PendingIntent.getBroadcast(context, requestCode(taskId) + offset,
             intent, PendingIntent.FLAG_UPDATE_CURRENT | LegacyCompat.immutableFlag());
+    }
+
+    static PendingIntent snoozeAction(Context context, long id, String occurrence, int minutes) {
+        Intent intent = new Intent(context, ReminderReceiver.class)
+            .setAction(ACTION_SNOOZE_ALERT)
+            .setData(android.net.Uri.parse("edhome://reminder/snooze/" + id + "/" + minutes
+                + "/" + android.net.Uri.encode(occurrence)))
+            .putExtra("task_id", id).putExtra("occurrence", occurrence)
+            .putExtra("snooze_minutes", minutes);
+        return PendingIntent.getBroadcast(context, requestCode(id), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT | LegacyCompat.immutableFlag());
+    }
+
+    static PendingIntent muteAllAction(Context context) {
+        return PendingIntent.getBroadcast(context, 7139,
+            new Intent(context, ReminderReceiver.class).setAction(ACTION_MUTE_ALL),
+            PendingIntent.FLAG_UPDATE_CURRENT | LegacyCompat.immutableFlag());
+    }
+
+    static boolean shouldRing(Context context, long id, String occurrence) {
+        if (!occurrence.equals(pendingRings.get(id))) return false;
+        pendingRings.remove(id);
+        return prefs(context).getBoolean("reminders_enabled", false);
+    }
+
+    static void stopTaskReminder(Context context, long id) {
+        pendingRings.remove(id);
+        TaskAlarmService.removeTask(id, null);
+        clearSnooze(prefs(context).edit(), id).apply();
+        NotificationManager notifications = (NotificationManager)
+            context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (notifications != null) notifications.cancel("edhome-task-" + id, ALARM_ID);
     }
 
     private static PendingIntent completeAction(Context context, long taskId) {
@@ -84,11 +125,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 alertAction(context, ACTION_DISMISS_ALERT, taskId, occurrence, 2));
         if (occurrence != null)
             builder.addAction(android.R.drawable.ic_lock_idle_alarm, "Drzemka 5 min",
-                alertAction(context, ACTION_SNOOZE_ALERT, taskId, occurrence, 3));
+                snoozeAction(context, taskId, occurrence, 5));
     }
 
     private static void notifyDailyTask(Context context,
-            NotificationManager notifications,DailyTask task) {
+            NotificationManager notifications,DailyTask task, boolean grouped) {
         // String tag utrzymuje unikalność także dla dużych SQLite id.
         Intent destination=new Intent(context,MainActivity.class)
             .setAction("com.edwinkarolczyk.edhome.OPEN_REMINDER_TASK")
@@ -99,7 +140,8 @@ public final class ReminderReceiver extends BroadcastReceiver {
         PendingIntent open=PendingIntent.getActivity(context,requestCode(task.id),
             destination,PendingIntent.FLAG_UPDATE_CURRENT
                 |LegacyCompat.immutableFlag());
-        Notification.Builder builder=LegacyCompat.notificationBuilder(context,CHANNEL_ID)
+        Notification.Builder builder=LegacyCompat.notificationBuilder(context,
+                grouped ? SILENT_CHANNEL : CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_edhome)
             .setContentTitle("EDHOME • "+task.title)
             .setContentText(task.overdue
@@ -112,11 +154,36 @@ public final class ReminderReceiver extends BroadcastReceiver {
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_ALARM)
             .setPriority(Notification.PRIORITY_MAX);
+        if (grouped && Build.VERSION.SDK_INT >= 24) builder.setGroup(DAILY_GROUP);
+        if (!grouped && Build.VERSION.SDK_INT < 26)
+            builder.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
         addTaskActions(context, builder, task.id, null);
         if(task.project && !ProjectWorkNotification.isActive(context,task.id))
             builder.addAction(android.R.drawable.ic_media_play,"▶ Start",
                 ProjectWorkNotification.startAction(context,task.id));
         notifications.notify("edhome-task-"+task.id,ALARM_ID,builder.build());
+    }
+
+    private static void notifyDailySummary(Context context, NotificationManager notifications,
+            int count, String names) {
+        Intent list = new Intent(context, MainActivity.class)
+            .setAction("com.edwinkarolczyk.edhome.OPEN_DAILY_TASK_LIST")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra("open_task_reminder_list", true);
+        PendingIntent open = PendingIntent.getActivity(context, DAILY_SUMMARY_ID, list,
+            PendingIntent.FLAG_UPDATE_CURRENT | LegacyCompat.immutableFlag());
+        Notification.Builder summary = LegacyCompat.notificationBuilder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_edhome)
+            .setContentTitle("EDHOME • czynności do wykonania: " + count)
+            .setStyle(new Notification.BigTextStyle().bigText(names))
+            .setContentIntent(open).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setAutoCancel(true);
+        if (Build.VERSION.SDK_INT >= 24)
+            summary.setGroup(DAILY_GROUP).setGroupSummary(true);
+        if (Build.VERSION.SDK_INT < 26)
+            summary.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
+        notifications.notify(DAILY_SUMMARY_ID, summary.build());
     }
 
     private static void notifyPlanning(Context context,
@@ -171,6 +238,15 @@ public final class ReminderReceiver extends BroadcastReceiver {
         }
     }
 
+    private static SharedPreferences.Editor clearSnooze(SharedPreferences.Editor editor, long id) {
+        return editor.remove("reminder_snooze_until_" + id).remove("reminder_snooze_key_" + id);
+    }
+
+    private static long snoozeUntil(SharedPreferences pref, long id, String occurrence) {
+        return occurrence.equals(pref.getString("reminder_snooze_key_" + id, ""))
+            ? pref.getLong("reminder_snooze_until_" + id, 0L) : 0L;
+    }
+
     private static String fingerprint(String due, String hhmm, int lead) {
         return due + "|" + hhmm + "|" + lead;
     }
@@ -195,14 +271,16 @@ public final class ReminderReceiver extends BroadcastReceiver {
             DiagnosticLog.event("REMINDER_INVALID_TASK");
             return;
         }
-        // Very old unfinished tasks stay in the legacy overdue daily digest,
-        // not an immediate storm of backlogged personalized notifications.
-        if (dueDay.isBefore(now.toLocalDate().minusDays(1))) return;
         String occurrence = fingerprint(due, hhmm, lead);
-        if (occurrence.equals(pref.getString("reminder_fired_" + id, "")))
-            return;
-        LocalDateTime when = requested.isAfter(now)
-            ? requested : now.plusMinutes(1);
+        long snooze = snoozeUntil(pref, id, occurrence);
+        // Keep explicit snoozes even for overdue tasks. Never rearm a fired
+        // occurrence merely to defer it; the absolute snooze deadline wins.
+        if (snooze == 0L && (dueDay.isBefore(now.toLocalDate().minusDays(1))
+                || occurrence.equals(pref.getString("reminder_fired_" + id, "")))) return;
+        LocalDateTime when = snooze != 0L
+            ? LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(
+                ReminderRules.resumeSnoozeAt(epoch(now), snooze)), ZoneId.systemDefault())
+            : requested.isAfter(now) ? requested : now.plusMinutes(1);
         when = ReminderRules.nextAllowed(when,
             pref.getString("quiet_hours_start", QuietHoursRules.DEFAULT_START),
             pref.getString("quiet_hours_end", QuietHoursRules.DEFAULT_END));
@@ -259,7 +337,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 DiagnosticLog.error("REMINDER_RESCHEDULE", problem);
             }
         }
-        if (!pref.getBoolean("reminders_enabled", false)) return;
+        if (!pref.getBoolean("reminders_enabled", false)) {
+            pendingRings.clear();
+            TaskAlarmService.muteAll();
+            return;
+        }
         Calendar next = Calendar.getInstance();
         next.set(Calendar.HOUR_OF_DAY, 8);
         next.set(Calendar.MINUTE, 0);
@@ -306,39 +388,43 @@ public final class ReminderReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
+        if (ACTION_MUTE_ALL.equals(action)) {
+            pendingRings.clear();
+            TaskAlarmService.muteAll();
+            return;
+        }
         if (ACTION_DISMISS_ALERT.equals(action)) {
             long id = intent.getLongExtra("task_id", -1L);
-            context.stopService(new Intent(context, TaskAlarmService.class));
-            // Wyciszenie kończy dźwięk i wibracje usługi, ale zostawia
-            // powiadomienie czynności z akcją „Wykonane” i możliwością powrotu.
+            String occurrence = intent.getStringExtra("occurrence");
+            if (occurrence != null) {
+                if (occurrence.equals(pendingRings.get(id))) pendingRings.remove(id);
+                TaskAlarmService.removeTask(id, occurrence);
+            }
             DiagnosticLog.event("REMINDER_ALERT_DISMISSED");
             return;
         }
         if (ACTION_SNOOZE_ALERT.equals(action)) {
             long id = intent.getLongExtra("task_id", -1L);
             String occurrence = intent.getStringExtra("occurrence");
-            if (id <= 0L || occurrence == null) return;
-            context.stopService(new Intent(context, TaskAlarmService.class));
             SharedPreferences saved = prefs(context);
-            saved.edit().remove("reminder_fired_" + id)
-                .remove("reminder_custom_day_" + id).apply();
-            AlarmManager manager = (AlarmManager)context.getSystemService(
-                Context.ALARM_SERVICE);
+            if (id <= 0L || occurrence == null || !saved.getBoolean("reminders_enabled", false)
+                    || !occurrence.equals(saved.getString("reminder_fired_" + id, ""))) return;
+            AlarmManager manager = (AlarmManager)context.getSystemService(Context.ALARM_SERVICE);
             if (manager == null) return;
+            if (occurrence.equals(pendingRings.get(id))) pendingRings.remove(id);
+            TaskAlarmService.removeTask(id, occurrence);
+            long until = ReminderRules.snoozeDeadline(System.currentTimeMillis(),
+                intent.getIntExtra("snooze_minutes", 5));
+            saved.edit().putString("reminder_snooze_key_" + id, occurrence)
+                .putLong("reminder_snooze_until_" + id, until).apply();
             PendingIntent pending = taskIntent(context, id,
                 PendingIntent.FLAG_UPDATE_CURRENT, occurrence);
             LegacyCompat.setExactOrInexactWhileIdle(context, manager,
-                AlarmManager.RTC_WAKEUP,
-                System.currentTimeMillis() + Math.max(1, Math.min(120,
-                    intent.getIntExtra("snooze_minutes", 5))) * 60L * 1000L, pending);
+                AlarmManager.RTC_WAKEUP, until, pending);
             NotificationManager notifications = (NotificationManager)
                 context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (notifications != null) notifications.cancel("edhome-task-" + id, ALARM_ID);
             DiagnosticLog.event("REMINDER_ALERT_SNOOZED");
-            return;
-        }
-        if (ProjectWorkNotification.ACTION_DISMISS.equals(action)) {
-            ProjectWorkNotification.cancel(context, intent.getLongExtra("task_id", -1L));
             return;
         }
         if (ProjectWorkNotification.ACTION_CHECK.equals(action)) {
@@ -465,9 +551,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
                     String time = task.getString(1);
                     int lead = task.getInt(2);
                     String actual = fingerprint(taskDue, time, lead);
+                    long snooze = snoozeUntil(pref, id, actual);
                     if (!expected.equals(actual)
-                            || expected.equals(pref.getString(
-                                "reminder_fired_" + id, ""))) return;
+                            || (snooze == 0L && expected.equals(pref.getString(
+                                "reminder_fired_" + id, "")))) return;
+                    if (snooze > epoch(now)) return; // A stale delivery must not shorten a snooze.
                     if (ReminderRules.target(taskDue, time, lead,
                             quietStart, quietEnd).isAfter(now)) {
                         schedule(context);
@@ -513,12 +601,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
         if (!legacy && singleProjectTask
                 && ProjectWorkNotification.isActive(context, singleTaskId)) {
             ProjectWorkNotification.showActive(context, singleTaskId);
-            pref.edit().putString(firedKey, firedValue)
+            clearSnooze(pref.edit(), singleTaskId).putString(firedKey, firedValue)
                 .putString("reminder_custom_day_" + singleTaskId,
                     today.toString()).apply();
             DiagnosticLog.event("REMINDER_PROJECT_ALREADY_ACTIVE",
                 "task=" + singleTaskId);
-            schedule(context);
             return;
         }
         NotificationManager notifications = (NotificationManager)
@@ -527,10 +614,16 @@ public final class ReminderReceiver extends BroadcastReceiver {
             return;
         LegacyCompat.ensureAudibleChannel(notifications, CHANNEL_ID,
             "Przypomnienia czynności • dźwięk i wibracje");
+        LegacyCompat.ensureChannel(notifications, SILENT_CHANNEL,
+            "Karty czynności (bez dodatkowego dźwięku)", NotificationManager.IMPORTANCE_LOW,
+            "Dźwięk odtwarza alarm lub podsumowanie.", true, false, true);
         if(legacy) {
-            // Bez podsumowania zastępującego czynności: każda ma własny tag,
-            // tytuł, ekran docelowy i możliwość niezależnego usunięcia.
-            for(DailyTask task:dailyTasks)notifyDailyTask(context,notifications,task);
+            // Each task keeps its own card and actions. Only the summary alerts.
+            boolean grouped = BetaUpdater.isBeta() && dailyTasks.size() > 1;
+            for(DailyTask task:dailyTasks)notifyDailyTask(context,notifications,task,grouped);
+            if(grouped)notifyDailySummary(context,notifications,dailyTasks.size(),
+                dailyTaskNames.toString());
+
             SharedPreferences.Editor saved=pref.edit()
                 .putString("reminder_legacy_day",today.toString());
             if(planningFresh&&planning!=null) {
@@ -573,7 +666,10 @@ public final class ReminderReceiver extends BroadcastReceiver {
             planningDestination,PendingIntent.FLAG_UPDATE_CURRENT
                 | LegacyCompat.immutableFlag());
         final boolean foundTerms=proposalsReady;
-        Notification.Builder builder = LegacyCompat.notificationBuilder(context, CHANNEL_ID)
+        boolean persistentAlarm = BetaUpdater.isBeta() && !legacy && !plannerOnly
+            && singleTaskId > 0 && LegacyCompat.channelEnabled(notifications, CHANNEL_ID);
+        Notification.Builder builder = LegacyCompat.notificationBuilder(context,
+            persistentAlarm ? SILENT_CHANNEL : CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_edhome)
             .setContentTitle(!legacy && singleTaskId>0
                 && !singleTaskTitle.isEmpty()
@@ -620,7 +716,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
             builder.addAction(android.R.drawable.ic_media_play,
                 "▶ Start", ProjectWorkNotification.startAction(
                     context, singleTaskId));
-        if(Build.VERSION.SDK_INT<26)
+        if(Build.VERSION.SDK_INT<26 && !persistentAlarm)
             builder.setDefaults(Notification.DEFAULT_SOUND|Notification.DEFAULT_VIBRATE);
         Notification notification = builder.build();
         int notificationId = plannerOnly ? PLAN_ALARM_ID
@@ -628,8 +724,9 @@ public final class ReminderReceiver extends BroadcastReceiver {
             : requestCode(intent.getLongExtra("task_id", -1L));
         if(!legacy&&!plannerOnly&&singleTaskId>0) {
             notifications.notify("edhome-task-"+singleTaskId,ALARM_ID,notification);
-            // Kanał Androida odtwarza dźwięk tylko raz; usługa utrzymuje alarm.
-            try {
+            // The individual card is silent: the foreground group owns the signal.
+            if (persistentAlarm) try {
+                pendingRings.put(singleTaskId, firedValue);
                 Intent ringing = new Intent(context, TaskAlarmService.class)
                     .setAction(TaskAlarmService.ACTION_START)
                     .putExtra("task_id", singleTaskId)
@@ -638,7 +735,19 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(ringing);
                 else context.startService(ringing);
             } catch (Exception problem) {
+                pendingRings.remove(singleTaskId);
                 DiagnosticLog.error("TASK_ALARM_SERVICE_START", problem);
+                // A background-start restriction must not suppress the reminder.
+                Notification.Builder fallback = LegacyCompat.notificationBuilder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_edhome)
+                    .setContentTitle("EDHOME • " + singleTaskTitle)
+                    .setContentText("Dotknij, aby otworzyć tę czynność")
+                    .setContentIntent(open).setVisibility(Notification.VISIBILITY_PRIVATE)
+                    .setCategory(Notification.CATEGORY_ALARM);
+                addTaskActions(context, fallback, singleTaskId, firedValue);
+                if (Build.VERSION.SDK_INT < 26)
+                    fallback.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
+                notifications.notify("edhome-task-"+singleTaskId,ALARM_ID,fallback.build());
             }
         } else notifications.notify(notificationId, notification);
         SharedPreferences.Editor editor = pref.edit();
@@ -646,11 +755,12 @@ public final class ReminderReceiver extends BroadcastReceiver {
         if (planningFresh && planning!=null)
             editor.putString("task_planner_last_notice",planning.digest);
         if (!legacy && !plannerOnly)
-            editor.putString(firedKey, firedValue)
+            clearSnooze(editor, singleTaskId).putString(firedKey, firedValue)
                 .putString("reminder_custom_day_"
                     + intent.getLongExtra("task_id", -1L), today.toString());
         editor.apply();
         DiagnosticLog.event("REMINDER_DELIVERED");
-        if (!legacy) schedule(context);
+        // Other pending alarms are already scheduled; do not move a sibling
+        // at the same time (or a saved snooze) to now + one minute.
     }
 }

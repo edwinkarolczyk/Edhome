@@ -25,10 +25,13 @@ alarm_service=(root/"app/src/main/java/com/edwinkarolczyk/edhome/TaskAlarmServic
 beta_manifest=(root/"app/src/beta/AndroidManifest.xml").read_text(encoding="utf-8")
 assert 'TaskAlarmService.ACTION_START' in receiver
 assert 'startForegroundService(ringing)' in receiver
-assert 'context.stopService(new Intent(context, TaskAlarmService.class))' in receiver
+assert 'TaskAlarmService.removeTask(id, occurrence)' in receiver
+assert 'TaskAlarmService.muteAll()' in receiver
+assert 'stopTaskReminder(this, id)' in main
+assert 'handler.postDelayed(timeout, TaskAlarmBatch.MAX_RINGING_MS)' in alarm_service
 assert 'player.setLooping(true)' in alarm_service
 assert 'vibrator.vibrate(pattern, 0)' in alarm_service
-assert 'Wyłącz alarm' in alarm_service
+assert 'ReminderReceiver.muteAllAction(this)' in alarm_service
 assert 'android:foregroundServiceType="mediaPlayback"' in beta_manifest
 assert 'FOREGROUND_SERVICE_MEDIA_PLAYBACK' in beta_manifest
 daily_method=receiver.split("private static void notifyDailyTask",1)[1].split(
@@ -39,7 +42,7 @@ assert ("if (!legacy && !plannerOnly && singleTaskId > 0L)\n"
         "            addTaskActions(context, builder, singleTaskId, firedValue);") in receive_method
 assert 'smallButton(form, "Wybierz godzinę", () -> reminderHour.performClick())' in main
 assert 'ACTION_REQUEST_SCHEDULE_EXACT_ALARM' in main
-assert 'versionCode 354' in gradle and "versionName '0.8.1.161'" in gradle
+assert 'versionCode 369' in gradle and "versionName '0.8.1.176'" in gradle
 
 print("task reminder exact-alarm contract OK")
 

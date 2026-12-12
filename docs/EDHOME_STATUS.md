@@ -1,3 +1,12 @@
+## 2026-12-12 — Alarmy czynności (Android Beta 0.8.1.176)
+
+- Czynności przypadające na tę samą porę dzielą jeden dźwięk i wibrację; każda zachowuje kartę i niezależne akcje.
+- Wykonanie czynności wyłącza jej alarm, a aktywna grupa sama cichnie po 10 minutach, pozostawiając karty.
+- Zapisany termin drzemki nie jest skracany po edycji innej czynności lub ponownym planowaniu po restarcie.
+- Stable bez zmian. Wydanie wymaga kompilacji, weryfikacji podpisu i testu na telefonie.
+
+---
+
 ## 2026-11-09 — Projekty: czytelne wyniki wykrywania podobnych czynności (Android Beta 0.8.1.175)
 
 - Poprawiono okno ostrzeżenia: każda podobna czynność jest wyświetlana jako osobny, czytelny wiersz z pełną nazwą oraz jednoznaczną akcją „Otwórz tę czynność”.
