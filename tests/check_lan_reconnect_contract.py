@@ -28,4 +28,18 @@ watchdog=pc.split("private void ensureHubApiRunning()",1)[1].split(
 assert "30000L" in watchdog and "hubServer.close()" in watchdog
 assert "startHubApi();" in watchdog and "HUB_API_WATCHDOG_RESTART" in watchdog
 assert "repeatedApiHeartbeatDoesNotWriteDataAndHubCanRestart()" in junit
+beta_manifest=(root/"app/src/beta/AndroidManifest.xml").read_text(encoding="utf-8")
+main_manifest=(root/"app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+assert "android.permission.ACCESS_NETWORK_STATE" in beta_manifest
+assert "android.permission.ACCESS_NETWORK_STATE" not in main_manifest
+watch=sync.split("private static void watchForWifiReconnect(",1)[1].split("static void kick(",1)[0]
+assert "NetworkCapabilities.TRANSPORT_WIFI" in watch
+assert "removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)" in watch
+assert "registerNetworkCallback" in watch and "kick(app)" in watch
+request=sync.split("private static HttpResult request(",1)[1].split("private static void applyServerSnapshot(",1)[0]
+assert "finally {\n            connection.disconnect();" in request
+assert "equalsIgnoreCase(suppliedSha)" in sync
+merge=pc.split("private String hubApplyPatch(",1)[1].split("static JsonObject applyHubRecordPatch(",1)[0]
+assert merge.index("saveCache(working);") < merge.index("snapshot=working;")
+assert "HUB_PATCH_REPLAY_ACK" in merge
 print("EDHOME LAN: serwis telefonu, heartbeat konfliktu, odtwarzanie Huba OK")

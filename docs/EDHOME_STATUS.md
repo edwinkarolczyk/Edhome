@@ -1,3 +1,10 @@
+## 2026-12-12 — Wznawianie synchronizacji LAN (Android Beta 0.8.1.179 / Desktop Beta 0.7.0.149)
+
+- Telefon inicjuje próbę po odzyskaniu Wi‑Fi, również w sieci bez Internetu. Pozostaje regularna kontrola oraz blokada po imporcie ZIP.
+- Gdy PC zapisał rekordy, a telefon nie odebrał potwierdzenia, identyczne ponowienie nie zapisuje ich drugi raz. Sprawdzane są klucz, UUID i rewizja; realne konflikty nadal wymagają decyzji.
+- Desktop zapisuje plik danych przed potwierdzeniem, a telefon sprawdza sumę odpowiedzi przed zastosowaniem danych.
+- Zakres testu: przerwanie odbioru odpowiedzi HTTP na danych testowych, ponowienie tworzenia rzeczy, edycji projektu i usunięcia zadania, bez duplikatu. Stable bez zmian.
+
 ## 2026-12-12 — Ekran Start po instalacji (Android Beta 0.8.1.178)
 
 - Nowy domyślny Start: Pastelowy, 3 kolumny i 24 miejsca na stronie, pełne grafiki Styl 1. Pierwszy rząd: Czynności, Projekty, Kalendarz.

@@ -4,6 +4,10 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -100,7 +104,29 @@ final class DesktopHubSync {
         if(SCHEDULED.compareAndSet(false,true)) {
             EXEC.scheduleWithFixedDelay(()->syncQuietly(app),
                 2L,POLL_SECONDS,TimeUnit.SECONDS);
+            watchForWifiReconnect(app);
         } else kick(app);
+    }
+
+    private static void watchForWifiReconnect(Context app) {
+        ConnectivityManager manager=(ConnectivityManager)app.getSystemService(
+            Context.CONNECTIVITY_SERVICE);
+        if(manager==null)return;
+        try {
+            // Wi-Fi LAN can work without a public internet connection.
+            NetworkRequest wifi=new NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build();
+            manager.registerNetworkCallback(wifi,new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network network) {
+                    kick(app);
+                }
+            });
+        } catch(RuntimeException unavailable) {
+            // The normal periodic check is still available.
+            DiagnosticLog.error("HUB_WIFI_CALLBACK",unavailable);
+        }
     }
 
     static void kick(Context context) {
@@ -819,35 +845,38 @@ final class DesktopHubSync {
             String...extraHeaders) throws Exception {
         HttpURLConnection connection=(HttpURLConnection)new URL(
             "http://"+host+":"+PORT+path).openConnection();
-        connection.setConnectTimeout(3000);
-        connection.setReadTimeout(16000);
-        connection.setUseCaches(false);
-        connection.setRequestMethod(method);
-        connection.setRequestProperty("Accept","application/json");
-        connection.setRequestProperty("X-EDHOME-TOKEN",prefs.getString(PREF_TOKEN,""));
-        connection.setRequestProperty("X-EDHOME-DEVICE-ID",deviceId(prefs));
-        connection.setRequestProperty("X-EDHOME-ANDROID-VERSION",BuildConfig.VERSION_NAME);
-        for(int i=0;i+1<extraHeaders.length;i+=2)
-            connection.setRequestProperty(extraHeaders[i],extraHeaders[i+1]);
-        if(body!=null) {
-            byte[] bytes=body.getBytes(StandardCharsets.UTF_8);
-            if(bytes.length>DataBackup.MAX_BYTES)
-                throw new IllegalArgumentException("Pakiet synchronizacji przekracza 8 MB.");
-            connection.setDoOutput(true);
-            connection.setRequestProperty("Content-Type",
-                contentType==null?"application/json; charset=utf-8":contentType);
-            connection.setFixedLengthStreamingMode(bytes.length);
-            try(OutputStream out=connection.getOutputStream()) {
-                out.write(bytes);
-                out.flush();
+        try {
+            connection.setConnectTimeout(3000);
+            connection.setReadTimeout(16000);
+            connection.setUseCaches(false);
+            connection.setRequestMethod(method);
+            connection.setRequestProperty("Accept","application/json");
+            connection.setRequestProperty("X-EDHOME-TOKEN",prefs.getString(PREF_TOKEN,""));
+            connection.setRequestProperty("X-EDHOME-DEVICE-ID",deviceId(prefs));
+            connection.setRequestProperty("X-EDHOME-ANDROID-VERSION",BuildConfig.VERSION_NAME);
+            for(int i=0;i+1<extraHeaders.length;i+=2)
+                connection.setRequestProperty(extraHeaders[i],extraHeaders[i+1]);
+            if(body!=null) {
+                byte[] bytes=body.getBytes(StandardCharsets.UTF_8);
+                if(bytes.length>DataBackup.MAX_BYTES)
+                    throw new IllegalArgumentException("Pakiet synchronizacji przekracza 8 MB.");
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type",
+                    contentType==null?"application/json; charset=utf-8":contentType);
+                connection.setFixedLengthStreamingMode(bytes.length);
+                try(OutputStream out=connection.getOutputStream()) {
+                    out.write(bytes);
+                    out.flush();
+                }
             }
+            int code=connection.getResponseCode();
+            InputStream input=code>=400?connection.getErrorStream():connection.getInputStream();
+            String response=input==null?"":readBounded(input,DataBackup.MAX_BYTES);
+            String sha=connection.getHeaderField("X-EDHOME-SNAPSHOT-SHA256");
+            return new HttpResult(code,response,sha==null?"":sha);
+        } finally {
+            connection.disconnect();
         }
-        int code=connection.getResponseCode();
-        InputStream input=code>=400?connection.getErrorStream():connection.getInputStream();
-        String response=input==null?"":readBounded(input,DataBackup.MAX_BYTES);
-        String sha=connection.getHeaderField("X-EDHOME-SNAPSHOT-SHA256");
-        connection.disconnect();
-        return new HttpResult(code,response,sha==null?"":sha);
     }
 
     private static void applyServerSnapshot(Context context,SharedPreferences prefs,
@@ -858,6 +887,9 @@ final class DesktopHubSync {
     /** Odmowa podmiany, jeżeli użytkownik edytował dane podczas transferu LAN. */
     private static void applyServerSnapshot(Context context,SharedPreferences prefs,
             String server,String suppliedSha,String expectedLocal) throws Exception {
+        String sha=sha256(server);
+        if(suppliedSha!=null&&!suppliedSha.isBlank()&&!sha.equalsIgnoreCase(suppliedSha))
+            throw new java.io.IOException("Niepełna odpowiedź Desktopu. Ponowimy synchronizację.");
         JSONObject parsed=new JSONObject(server);
         String current;
         try(MainActivity.LocalDb helper=new MainActivity.LocalDb(context)) {
@@ -925,8 +957,6 @@ final class DesktopHubSync {
                 DiagnosticLog.event("HUB_DATA_IDENTICAL_NO_RESTORE");
             }
         }
-        String sha=suppliedSha==null||suppliedSha.isBlank()
-            ?sha256(server):suppliedSha.toLowerCase(Locale.ROOT);
         writeText(baselineFile(context),server);
         prefs.edit().putString(PREF_BASE_SHA,sha)
             .putLong(PREF_LAST_SYNC,System.currentTimeMillis())

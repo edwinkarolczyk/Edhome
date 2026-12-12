@@ -44,7 +44,7 @@ assert 'applyServerSnapshot(app,prefs,result.body,result.sha256,expectedLocal)' 
 
 replace=section(desktop,"private String hubReplace(String incoming,String baseSha,","private String hubApplyPatch(")
 assert 'saveHubBeforeFullReplace(current);' in replace
-assert replace.index("DesktopBudgetIntegrity.assertSidecars(incomingRoot);") < replace.index("saveHubBeforeFullReplace(current);") < replace.index("snapshot=incomingRoot.deepCopy();")
+assert replace.index("DesktopBudgetIntegrity.assertSidecars(incomingRoot);") < replace.index("saveHubBeforeFullReplace(current);") < replace.index("saveCache(working);") < replace.index("snapshot=working;")
 assert 'Files.writeString(destination,original,StandardCharsets.UTF_8' in desktop
 assert 'StandardOpenOption.CREATE_NEW' in desktop
 assert 'DesktopDiagnosticLog.error("HUB_BACKUP_PRUNE"' in desktop

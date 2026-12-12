@@ -69,7 +69,7 @@ import java.util.zip.ZipInputStream;
 public final class EdhomeDesktop extends JFrame {
     private static final int PORT = 45823;
     private static final int PAIR_PORT = 45824;
-    private static final String DESKTOP_VERSION = "0.7.0.148";
+    private static final String DESKTOP_VERSION = "0.7.0.149";
     private static final String ANDROID_COMPAT_VERSION = "0.8.0.44";
     private static final int HUB_FIREWALL_RULE_VERSION = 2;
     private static final Color APP_BG = new Color(16, 20, 27);
@@ -534,15 +534,16 @@ public final class EdhomeDesktop extends JFrame {
 
     private void commitHubLocalMetadata() throws Exception {
         if(snapshot==null||!PREFS.getBoolean("hubMode",false))return;
-        ensureDesktopSyncMetadata(snapshot);
-        if(!snapshot.has("tables")||!snapshot.get("tables").isJsonObject()
-                ||!snapshot.has("syncRecords")
-                ||!snapshot.get("syncRecords").isJsonArray())return;
-        JsonObject tables=snapshot.getAsJsonObject("tables");
-        java.util.Map<String,JsonObject> meta=allSyncMetaByRow(snapshot);
+        JsonObject working=snapshot.deepCopy();
+        ensureDesktopSyncMetadata(working);
+        if(!working.has("tables")||!working.get("tables").isJsonObject()
+                ||!working.has("syncRecords")
+                ||!working.get("syncRecords").isJsonArray())return;
+        JsonObject tables=working.getAsJsonObject("tables");
+        java.util.Map<String,JsonObject> meta=allSyncMetaByRow(working);
         java.util.HashSet<String> live=new java.util.HashSet<>();
         long now=System.currentTimeMillis();
-        boolean changed=false;
+        boolean changed=!java.util.Objects.equals(working.get("syncRecords"),snapshot.get("syncRecords"));
         for(String table:tables.keySet()) {
             if(!tables.get(table).isJsonArray())continue;
             for(JsonElement element:tables.getAsJsonArray(table)) {
@@ -584,8 +585,9 @@ public final class EdhomeDesktop extends JFrame {
             }
         }
         if(changed) {
+            saveCache(working);
+            snapshot.add("syncRecords",working.get("syncRecords"));
             hubCommittedSnapshot=snapshot.deepCopy();
-            saveCache(snapshot);
             DesktopDiagnosticLog.event("HUB_DESKTOP_METADATA_COMMITTED");
         }
     }
@@ -596,15 +598,23 @@ public final class EdhomeDesktop extends JFrame {
         commitHubLocalMetadata();
         String current=GSON.toJson(snapshot);
         String currentSha=hubRawSha256(current);
+        JsonObject incomingRoot=JsonParser.parseString(incoming).getAsJsonObject();
+        validate(incomingRoot);
         if(baseSha==null||baseSha.isBlank()
                 ||!MessageDigest.isEqual(
                     currentSha.getBytes(StandardCharsets.US_ASCII),
                     baseSha.toLowerCase(Locale.ROOT)
-                        .getBytes(StandardCharsets.US_ASCII)))
+                        .getBytes(StandardCharsets.US_ASCII))) {
+            // Same contents and identities: a full write may have succeeded
+            // before the socket went away. A mismatch still requires CAS.
+            if(hubSameSnapshotContents(snapshot,incomingRoot)) {
+                markHubDataOnline(client,"pełny stan już zapisany");
+                DesktopDiagnosticLog.event("HUB_FULL_REPLAY_ACK");
+                return current;
+            }
             throw new DesktopHubServer.Conflict("settings","",
                 "Desktop ma nowsze dane niż baza telefonu.");
-        JsonObject incomingRoot=JsonParser.parseString(incoming).getAsJsonObject();
-        validate(incomingRoot);
+        }
         // Append-only: pełny stan nigdy nie usuwa archiwalnej historii PC.
         // Rozbieżne zdarzenie przerywa operację przed podmianą snapshotu.
         DesktopBudgetHistoryArchive.retain(snapshot,incomingRoot);
@@ -614,22 +624,34 @@ public final class EdhomeDesktop extends JFrame {
         // Nieodwracalny pełny zapis zawsze poprzedza trwała kopia PC.
         // Błąd dysku przerywa zastąpienie snapshotu, nie jest ignorowany.
         saveHubBeforeFullReplace(current);
-        snapshot=incomingRoot.deepCopy();
-        ensureDesktopSyncMetadata(snapshot);
+        JsonObject working=incomingRoot.deepCopy();
+        ensureDesktopSyncMetadata(working);
+        String written=GSON.toJson(working);
+        String writtenSha=hubRawSha256(written);
+        saveCache(working);
+        snapshot=working;
         hubCommittedSnapshot=snapshot.deepCopy();
         syncedSnapshot=snapshot.deepCopy();
-        snapshotHash=hubRawSha256(GSON.toJson(snapshot));
+        snapshotHash=writtenSha;
         dirty=false;
         syncConflictPaused=false;
         PREFS.putBoolean("hubMode",true);
         PREFS.putBoolean("hubInitialized",true);
-        saveCache(snapshot);
         savePcBackup(snapshot);
         markHubDataOnline(client,"pełny stan zsynchronizowany");
         DesktopDiagnosticLog.event("HUB_FULL_SNAPSHOT_APPLIED",
             "device="+(client==null?"":client.deviceId));
         showSection(current);
-        return GSON.toJson(snapshot);
+        return written;
+    }
+
+    static boolean hubSameSnapshotContents(JsonObject current,JsonObject incoming) {
+        for(String section:new String[]{"settings","tables","syncRecords"}) {
+            JsonElement value=current.get(section);
+            if(value==null||value.isJsonNull()||!value.equals(incoming.get(section)))
+                return false;
+        }
+        return true;
     }
 
     private static void saveHubBeforeFullReplace(String original) throws Exception {
@@ -697,6 +719,37 @@ public final class EdhomeDesktop extends JFrame {
         if(snapshot==null)throw new IOException("Brak danych Desktopu.");
         commitHubLocalMetadata();
         JsonObject patch=JsonParser.parseString(incoming).getAsJsonObject();
+        JsonObject working=applyHubRecordPatch(snapshot,patch,phoneWins);
+        String written=GSON.toJson(working);
+        if(working.equals(snapshot)) {
+            markHubDataOnline(client,"zmiany już zapisane");
+            DesktopDiagnosticLog.event("HUB_PATCH_REPLAY_ACK");
+            return written;
+        }
+        String writtenSha=hubRawSha256(written);
+        saveCache(working);
+        snapshot=working;
+        hubCommittedSnapshot=snapshot.deepCopy();
+        syncedSnapshot=snapshot.deepCopy();
+        snapshotHash=writtenSha;
+        dirty=false;
+        syncConflictPaused=false;
+        PREFS.putBoolean("hubMode",true);
+        PREFS.putBoolean("hubInitialized",true);
+        savePcBackup(snapshot);
+        markHubDataOnline(client,phoneWins
+            ?"rozwiązano konflikt • Telefon":"zmiany zsynchronizowane");
+        DesktopDiagnosticLog.event(phoneWins
+            ?"HUB_CONFLICT_PHONE_WON":"HUB_PATCH_APPLIED",
+            "device="+(client==null?"":client.deviceId)
+                +" operations="+patch.getAsJsonArray("operations").size());
+        showSection(current);
+        return written;
+    }
+
+    /** Pure merge stage: a conflict or exception leaves the supplied state intact. */
+    static JsonObject applyHubRecordPatch(JsonObject snapshot,JsonObject patch,
+            boolean phoneWins) throws Exception {
         if(!"edhome-record-patch".equals(value(patch,"format"))
                 ||intValue(patch,"version")!=2
                 ||!patch.has("operations")||!patch.get("operations").isJsonArray())
@@ -746,15 +799,16 @@ public final class EdhomeDesktop extends JFrame {
             JsonObject meta=metaByUuid!=null?metaByUuid:metaByRow;
             boolean liveMeta=meta!=null
                 &&(!meta.has("deletedAt")||meta.get("deletedAt").isJsonNull());
-            // Identyczna ponownie wysłana zmiana budżetu jest ACK, nie
-            // nowym księgowaniem. Akceptujemy TYLKO rewizję base+1 i
-            // ten sam UUID metadanych. Nowsza niezależna edycja nadal 409.
-            if(table.startsWith("budget_")&&!"budget_history".equals(table)
-                    &&meta!=null&&baseRevision>=0L
+            // The previous response may have been lost. Only the exact
+            // record, expected next revision and identical contents are an ACK.
+            if(!"budget_history".equals(table)
+                    &&meta!=null&&baseRevision>=0L&&baseRevision<Long.MAX_VALUE
                     &&longValue(meta,"revision")==baseRevision+1L
+                    &&table.equals(value(meta,"table"))
+                    &&rowKey.equals(value(meta,"rowKey"))
                     &&syncUuid.equalsIgnoreCase(value(meta,"syncUuid"))) {
                 boolean alreadyUpserted="upsert".equals(action)
-                    &&rowIndex>=0&&op.has("row")
+                    &&liveMeta&&rowIndex>=0&&op.has("row")
                     &&op.get("row").isJsonObject()
                     &&rows.get(rowIndex).equals(op.getAsJsonObject("row"));
                 boolean alreadyDeleted="delete".equals(action)
@@ -833,27 +887,10 @@ public final class EdhomeDesktop extends JFrame {
         validate(working);
         DesktopBudgetIntegrity.assertAllocations(working);
         DesktopBudgetIntegrity.assertSidecars(working);
-        snapshot=working;
-        hubCommittedSnapshot=snapshot.deepCopy();
-        syncedSnapshot=snapshot.deepCopy();
-        snapshotHash=hubRawSha256(GSON.toJson(snapshot));
-        dirty=false;
-        syncConflictPaused=false;
-        PREFS.putBoolean("hubMode",true);
-        PREFS.putBoolean("hubInitialized",true);
-        saveCache(snapshot);
-        savePcBackup(snapshot);
-        markHubDataOnline(client,phoneWins
-            ?"rozwiązano konflikt • Telefon":"zmiany zsynchronizowane");
-        DesktopDiagnosticLog.event(phoneWins
-            ?"HUB_CONFLICT_PHONE_WON":"HUB_PATCH_APPLIED",
-            "device="+(client==null?"":client.deviceId)
-                +" operations="+operations.size());
-        showSection(current);
-        return GSON.toJson(snapshot);
+        return working;
     }
 
-    private void hubEnsureSingleActiveProjectSession(JsonObject tables,
+    private static void hubEnsureSingleActiveProjectSession(JsonObject tables,
             JsonArray metadata,JsonObject incoming,String incomingRowKey,
             boolean phoneWins,long now) throws Exception {
         if(!tables.has("project_task_work_sessions")
