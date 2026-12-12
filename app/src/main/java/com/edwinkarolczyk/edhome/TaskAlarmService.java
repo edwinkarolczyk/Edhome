@@ -140,7 +140,7 @@ public final class TaskAlarmService extends Service {
             .setContentTitle("EDHOME • ALARM")
             .setContentText(title + " — rozwiń, aby wyciszyć lub odłożyć")
             .setCategory(Notification.CATEGORY_ALARM)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setOnlyAlertOnce(true)
             .setOngoing(true).setAutoCancel(false)
             .setCustomBigContentView(expanded)
