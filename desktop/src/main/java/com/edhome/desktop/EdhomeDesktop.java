@@ -10631,9 +10631,18 @@ public final class EdhomeDesktop extends JFrame {
                 if(intValue(row,"duration_minutes")<20)
                     throw new IllegalArgumentException(
                         "Czynność projektu musi mieć co najmniej 20 minut.");
+                long taskId=longValue(row,"id");
                 boolean completing=intValue(before,"done")==0&&intValue(row,"done")!=0;
+                boolean reopening=intValue(before,"done")!=0&&intValue(row,"done")==0;
+                if(reopening&&(!"once".equals(value(row,"repeat_rule"))
+                        ||!desktopProjectWorkBlockReason(row).isBlank()
+                        ||!desktopCompletedDependents(taskId).isEmpty()))
+                    throw new IllegalArgumentException(
+                        "Cofnij wykonanie w module Projekty, gdzie można wznowić projekt "
+                            +"i potwierdzić zmiany powiązanych czynności.");
                 if(completing) {
-                    long taskId=longValue(row,"id");
+                    String projectBlock=desktopProjectWorkBlockReason(row);
+                    if(!projectBlock.isBlank())throw new IllegalArgumentException(projectBlock);
                     if(desktopActiveProjectWorkSession(taskId)!=null)
                         throw new IllegalArgumentException(
                             "Najpierw zatrzymaj pomiar czasu tej czynności.");

@@ -41,3 +41,10 @@ assert report.index("PODSUMOWANIE KOSZTÓW") < report.index("INFORMACJE")
 assert 'desktopLaborCost(projectId,0L,now)' in report
 assert "Math.addExact(spent,labor)" in report and "Planowane (poza sumą)" in report
 print("PASS: Projects guarded edits, reopen transaction, clock rollback and report summary")
+
+# Zadania and Kalendarz use the general editor, not the Projects card.
+desktop_editor = section(desktop, "private boolean editRow(", "private static void restoreJsonObject(")
+assert "boolean reopening=intValue(before," in desktop_editor
+assert "desktopCompletedDependents(taskId).isEmpty()" in desktop_editor
+assert "desktopProjectWorkBlockReason(row)" in desktop_editor
+assert "restoreJsonObject(row,before)" in desktop_editor
