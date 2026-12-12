@@ -299,8 +299,14 @@ assert 'taskHeader.addView(check,new LinearLayout.LayoutParams(dp(38),dp(38)))' 
 assert 'check.setText(taskName)' not in project_checks
 assert 'check.setText(name)' not in regular_checks
 assert 'check.setText("");' in project_checks and 'check.setText("");' in regular_checks
-assert 'db.completeTask(taskId);' in project_checks
-assert 'db.completeTask(id);' in regular_checks
+assert 'completeTaskAndStopReminder(taskId);' in project_checks
+assert 'completeTaskAndStopReminder(id);' in regular_checks
+complete_with_alarm = main.split("private void completeTaskAndStopReminder(long id)", 1)[1].split(
+    "private boolean completeTaskFromReminderIntent", 1)[0]
+assert 'db.completeTask(id);' in complete_with_alarm
+assert 'ReminderReceiver.stopTaskReminder(this, id);' in complete_with_alarm
+assert complete_with_alarm.index('db.completeTask(id);') < complete_with_alarm.index(
+    'ReminderReceiver.stopTaskReminder(this, id);')
 assert 'animateTaskCompletion(box,true,this::render);' in project_checks
 assert 'animateTaskCompletion(box,true,this::render);' in regular_checks
 assert 'animateTaskCompletion(box,false,this::render);' in project_checks
