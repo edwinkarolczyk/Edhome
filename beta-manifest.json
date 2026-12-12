@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 371,
-  "versionName": "0.8.1.178",
-  "changelog": "EDHOME Beta 0.8.1.178 — Nowy domyślny Start: Pastelowy, 3 kolumny i 24 miejsca na stronie, pełne grafiki Styl 1. Pierwszy rząd: Czynności, Projekty, Kalendarz. Na aktualizacji układ jest podmieniany tylko wtedy, gdy poprzedni pozostał fabryczny. Własne kafelki, grafiki i ustawienia nie są nadpisywane automatycznie. Ustawienia → Wygląd i kafelki → Układ Pastelowy • Styl 1 (3 × 8) pozwala zastosować układ ręcznie, zachowując własne grafiki, podpisy, szerokości, ukryte skróty i dane. Kafelek Projekty ma grafikę Styl 1 w APK dla małego kafelka. Wcześniej zaimportowana grafika ma pierwszeństwo. Windows i Stable bez zmian. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.178/edhome-beta.apk",
-  "sha256": "7073655717410ff5255cc1d3540e6e2ad8f6b6aa8aa5f0e924079b4fe02f7a83"
+  "versionCode": 372,
+  "versionName": "0.8.1.179",
+  "changelog": "EDHOME Beta 0.8.1.179 — Telefon inicjuje próbę po odzyskaniu Wi‑Fi, również w sieci bez Internetu. Pozostaje regularna kontrola oraz blokada po imporcie ZIP. Gdy PC zapisał rekordy, a telefon nie odebrał potwierdzenia, identyczne ponowienie nie zapisuje ich drugi raz. Sprawdzane są klucz, UUID i rewizja; realne konflikty nadal wymagają decyzji. Desktop zapisuje plik danych przed potwierdzeniem, a telefon sprawdza sumę odpowiedzi przed zastosowaniem danych. Zakres testu: przerwanie odbioru odpowiedzi HTTP na danych testowych, ponowienie tworzenia rzeczy, edycji projektu i usunięcia zadania, bez duplikatu. Stable bez zmian. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.179/edhome-beta.apk",
+  "sha256": "5391748b0a803a58cdbc03587e1a812780a9df92c9e564553935a15e73e94588"
 }
