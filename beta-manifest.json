@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 370,
-  "versionName": "0.8.1.177",
-  "changelog": "EDHOME Beta 0.8.1.177 — Cofanie wykonania w zakończonym projekcie pokazuje powiązane prace i wznowi wskazane projekty dopiero po potwierdzeniu. Historia zostaje zachowana. Wstrzymane projekty wymagają świadomej zmiany statusu. STOP zamyka pomiar po cofnięciu zegara, bez naliczania robocizny z ujemnego przedziału. PDF Desktop pokazuje na pierwszej stronie sumę robocizny i poniesionych kosztów. Planowane zakupy są wskazane osobno. Android: dodano przycisk edycji wewnątrz projektu, zmianę projektu nadrzędnego oraz czyszczenie terminu. Desktop: stawka robocizny w formularzu projektu. Przeniesienie chroni przed pętlą w hierarchii i zerwaniem zależności. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.177/edhome-beta.apk",
-  "sha256": "906fb7fb62dbe38dc52aa6e3972b8e5d3a5c5abba57b0c2fdac733166d134e6b"
+  "versionCode": 371,
+  "versionName": "0.8.1.178",
+  "changelog": "EDHOME Beta 0.8.1.178 — Nowy domyślny Start: Pastelowy, 3 kolumny i 24 miejsca na stronie, pełne grafiki Styl 1. Pierwszy rząd: Czynności, Projekty, Kalendarz. Na aktualizacji układ jest podmieniany tylko wtedy, gdy poprzedni pozostał fabryczny. Własne kafelki, grafiki i ustawienia nie są nadpisywane automatycznie. Ustawienia → Wygląd i kafelki → Układ Pastelowy • Styl 1 (3 × 8) pozwala zastosować układ ręcznie, zachowując własne grafiki, podpisy, szerokości, ukryte skróty i dane. Kafelek Projekty ma grafikę Styl 1 w APK dla małego kafelka. Wcześniej zaimportowana grafika ma pierwszeństwo. Windows i Stable bez zmian. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.178/edhome-beta.apk",
+  "sha256": "7073655717410ff5255cc1d3540e6e2ad8f6b6aa8aa5f0e924079b4fe02f7a83"
 }
