@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 368,
-  "versionName": "0.8.1.175",
-  "changelog": "EDHOME Beta 0.8.1.175 — Poprawki i usprawnienia beta. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.175/edhome-beta.apk",
-  "sha256": "f45e8d524e662c526a56d7d5db41b991ce58a0660c1642fce762e8676a60adcc"
+  "versionCode": 369,
+  "versionName": "0.8.1.176",
+  "changelog": "EDHOME Beta 0.8.1.176 — Czynności przypadające na tę samą porę dzielą jeden dźwięk i wibrację; każda zachowuje kartę i niezależne akcje. Wykonanie czynności wyłącza jej alarm, a aktywna grupa sama cichnie po 10 minutach, pozostawiając karty. Zapisany termin drzemki nie jest skracany po edycji innej czynności lub ponownym planowaniu po restarcie. Stable bez zmian. Wydanie wymaga kompilacji, weryfikacji podpisu i testu na telefonie. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.176/edhome-beta.apk",
+  "sha256": "209e30e7f633423e90e7984434386cc37e0f9e13ba02d42424fc1b6c86875dc0"
 }
