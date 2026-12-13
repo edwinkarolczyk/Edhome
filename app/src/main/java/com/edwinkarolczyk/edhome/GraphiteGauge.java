@@ -11,11 +11,13 @@ final class GraphiteGauge extends View {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path clip=new Path();
     private final RectF rect=new RectF();
-    private final int highlight;
+    private final int highlight,track,plan;
     private double actual,planned;
-    GraphiteGauge(Context ctx,int highlight) {
+    GraphiteGauge(Context ctx,UiSkin skin) {
         super(ctx);
-        this.highlight=highlight;
+        this.highlight=skin.accent;
+        this.track=skin.projectTrack();
+        this.plan=skin.projectPlanned();
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
     void fraction(double actual,double planned) {
@@ -32,8 +34,8 @@ final class GraphiteGauge extends View {
         clip.addRoundRect(rect,radius,radius,Path.Direction.CW);
         int state=canvas.save();
         canvas.clipPath(clip);
-        canvas.drawColor(UiSkin.GRAPHITE_TRACK);
-        paint.setColor(UiSkin.GRAPHITE_YELLOW);
+        canvas.drawColor(track);
+        paint.setColor(plan);
         canvas.drawRect(0,0,(float)(width*planned),height,paint);
         paint.setColor(highlight);
         canvas.drawRect(0,0,(float)(width*actual),height,paint);

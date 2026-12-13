@@ -13,6 +13,7 @@ final class UiSkin {
     static final String NATURE = "Naturalny";
     static final String PASTEL = "Pastelowy";
     static final String GRAPHITE = "Grafitowy · Mięta";
+    static final String MONOCHROME = "Czarno-biały";
     static final int GRAPHITE_TRACK=0xFF2B3946;
     static final int GRAPHITE_YELLOW=0xFFF4BF64;
     static final String GLASS = "Szklany";
@@ -20,7 +21,7 @@ final class UiSkin {
     static final String TRAINER = "Trener 2";
     static final String[] THEMES = {
         MODERN_LIGHT, ELEGANT_DARK, FOREST,
-        NEON, NATURE, PASTEL, GLASS, WMM, TRAINER, GRAPHITE
+        NEON, NATURE, PASTEL, GLASS, WMM, TRAINER, GRAPHITE, MONOCHROME
     };
 
     final String name;
@@ -86,6 +87,11 @@ final class UiSkin {
                 "#B2BEC9", "#7DDFC4", "#10161C", "#1A232C", "#1A232C",
                 "#344351", "#17342F", "#F4F7FA", false);
         }
+        if (MONOCHROME.equals(requested)) {
+            return new UiSkin(MONOCHROME, "#000000", "#141414", "#FFFFFF",
+                "#ADADAD", "#FFFFFF", "#000000", "#191919", "#141414",
+                "#3A3A3A", "#202020", "#000000", false);
+        }
         if (GLASS.equals(requested)) {
             return new UiSkin(GLASS, "#0B1D32", "#1B344C", "#F4FAFF",
                 "#B6CEDD", "#82EBDF", "#0D2432", "#274A64", "#162D48",
@@ -113,7 +119,14 @@ final class UiSkin {
             || FOREST.equals(name);
     }
 
-    boolean graphite() { return GRAPHITE.equals(name); }
+    boolean monochrome() { return MONOCHROME.equals(name); }
+
+    // Both neutral dark themes share the compact project layout.
+    boolean graphite() { return GRAPHITE.equals(name) || monochrome(); }
+
+    int projectTrack() { return monochrome() ? 0xFF333333 : GRAPHITE_TRACK; }
+
+    int projectPlanned() { return monochrome() ? secondary : GRAPHITE_YELLOW; }
 
     boolean forest() { return FOREST.equals(name); }
 
@@ -239,6 +252,7 @@ final class UiSkin {
     }
 
     int tileTint(String code) {
+        if (monochrome() && !"default".equals(code)) return iconBacking;
         if ("blue".equals(code)) return light
             ? Color.parseColor("#DBEFFA") : Color.parseColor("#315A81");
         if ("amber".equals(code)) return light

@@ -2922,7 +2922,7 @@ public final class MainActivity extends Activity {
         LinearLayout addCell=new LinearLayout(this);
         addCell.setGravity(Gravity.CENTER);
         TextView add=showcaseNavItem("+","Dodaj",false,this::showConceptAdd);
-        add.setTextColor(skin.buttonForeground);
+        add.setTextColor(skin.monochrome()?skin.accentInk:skin.buttonForeground);
         GradientDrawable circle=new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
         circle.setColor(accent);
@@ -4201,10 +4201,16 @@ public final class MainActivity extends Activity {
         return null;
     }
 
+    private android.graphics.ColorMatrixColorFilter monochromeArtworkFilter() {
+        android.graphics.ColorMatrix matrix=new android.graphics.ColorMatrix();
+        matrix.setSaturation(0f);
+        return new android.graphics.ColorMatrixColorFilter(matrix);
+    }
+
     private Drawable homeFullTileBackground(Drawable base, Bitmap image) {
         // CENTER_CROP bez rozciągania proporcji. Tło jest przycinane do
         // zaokrąglonego kafelka, bez deformowania proporcji grafiki.
-        return new Drawable() {
+        Drawable drawable=new Drawable() {
             private final android.graphics.Paint artPaint =
                 new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG
                     |android.graphics.Paint.FILTER_BITMAP_FLAG);
@@ -4242,6 +4248,8 @@ public final class MainActivity extends Activity {
                 return android.graphics.PixelFormat.TRANSLUCENT;
             }
         };
+        if(skin.monochrome())drawable.setColorFilter(monochromeArtworkFilter());
+        return drawable;
     }
 
     private String defaultTileIcon(String target) {
@@ -4284,6 +4292,7 @@ public final class MainActivity extends Activity {
                 ImageView graphic = new ImageView(this);
                 graphic.setImageBitmap(image);
                 graphic.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                if(skin.monochrome())graphic.setColorFilter(monochromeArtworkFilter());
                 graphic.setBackground(skin.panel(this, skin.iconBacking, 24));
                 return graphic;
             }
@@ -4294,6 +4303,7 @@ public final class MainActivity extends Activity {
                 ImageView graphic = new ImageView(this);
                 graphic.setImageBitmap(trim3dTransparentMargins(image));
                 graphic.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                if(skin.monochrome())graphic.setColorFilter(monochromeArtworkFilter());
                 graphic.setContentDescription("Ikona 3D");
                 return graphic;
             }
@@ -5964,7 +5974,7 @@ public final class MainActivity extends Activity {
         version.setTextColor(subdued);
         wordmark.addView(version);
         brand.addView(wordmark,new LinearLayout.LayoutParams(0,-2,1f));
-        TextView style=text("●  GRAFITOWY",10,true);
+        TextView style=text(skin.monochrome()?"●  CZARNO-BIAŁY":"●  GRAFITOWY",10,true);
         style.setTextColor(accent);
         style.setPadding(dp(10),dp(6),dp(10),dp(6));
         style.setBackground(skin.panel(this,surface,12));
@@ -6006,7 +6016,7 @@ public final class MainActivity extends Activity {
         TextView pct=text(progressPct+"%",17,true);
         pct.setTextColor(accent);
         totals.addView(pct,new LinearLayout.LayoutParams(-2,-2));
-        GraphiteGauge overall=new GraphiteGauge(this,accent);
+        GraphiteGauge overall=new GraphiteGauge(this,skin);
         graphiteMeter(progress,overall,6);
         overall.fraction(progressPct/100.0,progressPct/100.0);
         graphiteLine(progress);
@@ -6032,11 +6042,11 @@ public final class MainActivity extends Activity {
         TextView budgetBalance=text("",12,true);
         budgetBalance.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         budgetTotals.addView(budgetBalance,new LinearLayout.LayoutParams(0,-2,1f));
-        GraphiteGauge budgetMeter=new GraphiteGauge(this,accent);
+        GraphiteGauge budgetMeter=new GraphiteGauge(this,skin);
         graphiteMeter(budget,budgetMeter,6);
         LinearLayout budgetFooter=graphiteRow(budget,-2);
         TextView buy=text("●  Zakupy planowane "+MoneyRules.format(stats.plannedPurchasesGrosz),11,false);
-        buy.setTextColor(UiSkin.GRAPHITE_YELLOW);
+        buy.setTextColor(skin.projectPlanned());
         budgetFooter.addView(buy,new LinearLayout.LayoutParams(0,-2,1f));
         TextView details=graphiteAction("Rozbicie ›","Rozbicie kosztów",false,()->{
             ProjectLaborCalculator.Summary labor=ProjectStore.laborPreview(
@@ -8335,7 +8345,7 @@ public final class MainActivity extends Activity {
         String statusLabel="planned".equals(status)?"Planowane":
             "bought".equals(status)?"Kupione":"Zapłacone";
         TextView details=text(statusLabel+" · "+MoneyRules.format(price)+"/"+unit,11,false);
-        details.setTextColor("planned".equals(status)?UiSkin.GRAPHITE_YELLOW:subdued);
+        details.setTextColor("planned".equals(status)?skin.projectPlanned():subdued);
         info.addView(details);
 
         TextView sum=text(MoneyRules.format(total),14,true);
@@ -9173,6 +9183,7 @@ public final class MainActivity extends Activity {
 
     /** Contrasting colors for white native dialogs, independent of the six screen themes. */
     private int lightDialogAccent() {
+        if (skin.monochrome()) return Color.BLACK;
         if (UiSkin.TRAINER.equals(skin.name)) return 0xFFC62828;
         if (UiSkin.FOREST.equals(skin.name)
                 || UiSkin.NATURE.equals(skin.name) || UiSkin.PASTEL.equals(skin.name))
@@ -24993,8 +25004,8 @@ public final class MainActivity extends Activity {
         int currentTheme=java.util.Arrays.asList(UiSkin.THEMES).indexOf(skin.name);
         themeChoice.setSelection(Math.max(0,currentTheme));
         appearance.addView(text("Motyw aplikacji",14,true));
-        appearance.addView(text("Grafitowy · Mięta zmienia wygląd całej aplikacji. "
-            +"W Projektach włącza też widok z zakładkami.",12,false));
+        appearance.addView(text("Grafitowy · Mięta i Czarno-biały zmieniają wygląd aplikacji "
+            +"i włączają widok Projektów z zakładkami.",12,false));
         appearance.addView(themeChoice,new LinearLayout.LayoutParams(-1,dp(52)));
         smallButton(appearance,"Zastosuj motyw",()->{
             int choice=themeChoice.getSelectedItemPosition();

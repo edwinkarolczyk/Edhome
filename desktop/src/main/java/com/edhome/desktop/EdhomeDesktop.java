@@ -69,7 +69,7 @@ import java.util.zip.ZipInputStream;
 public final class EdhomeDesktop extends JFrame {
     private static final int PORT = 45823;
     private static final int PAIR_PORT = 45824;
-    private static final String DESKTOP_VERSION = "0.7.0.153";
+    private static final String DESKTOP_VERSION = "0.7.0.154";
     private static final String ANDROID_COMPAT_VERSION = "0.8.0.44";
     private static final int HUB_FIREWALL_RULE_VERSION = 2;
     private static Color APP_BG = new Color(16, 20, 27);
@@ -136,17 +136,27 @@ public final class EdhomeDesktop extends JFrame {
     private final Map<String,Integer> sectionScrollY = new java.util.HashMap<>();
 
     private static final String DESKTOP_GRAPHITE_PREF="desktopGraphiteTheme";
-    private static boolean graphiteActive;
+    private static final String DESKTOP_THEME_PREF="desktopAppearanceTheme";
+    private static final String[] DESKTOP_THEME_IDS={"default","graphite","monochrome"};
+    private static String activeTheme="default";
+
+    private static String preferredDesktopTheme() {
+        String fallback=PREFS.getBoolean(DESKTOP_GRAPHITE_PREF,false)?"graphite":"default";
+        String value=PREFS.get(DESKTOP_THEME_PREF,fallback);
+        return java.util.Arrays.asList(DESKTOP_THEME_IDS).contains(value)?value:fallback;
+    }
+
     private static void configureDesktopAppearance() {
-        if(!PREFS.getBoolean(DESKTOP_GRAPHITE_PREF,false))return;
-        graphiteActive=true;
-        APP_BG=DesktopGraphite.BG;
-        APP_SURFACE=DesktopGraphite.SURFACE;
-        APP_SURFACE_2=DesktopGraphite.TRACK;
-        APP_TEXT=DesktopGraphite.INK;
-        APP_MUTED=DesktopGraphite.MUTED;
-        APP_ACCENT=DesktopGraphite.MINT;
-        DesktopGraphite.install();
+        activeTheme=preferredDesktopTheme();
+        if("default".equals(activeTheme))return;
+        boolean mono="monochrome".equals(activeTheme);
+        APP_BG=mono?DesktopGraphite.MONO_BG:DesktopGraphite.BG;
+        APP_SURFACE=mono?DesktopGraphite.MONO_SURFACE:DesktopGraphite.SURFACE;
+        APP_SURFACE_2=mono?DesktopGraphite.MONO_TRACK:DesktopGraphite.TRACK;
+        APP_TEXT=mono?DesktopGraphite.MONO_INK:DesktopGraphite.INK;
+        APP_MUTED=mono?DesktopGraphite.MONO_MUTED:DesktopGraphite.MUTED;
+        APP_ACCENT=mono?DesktopGraphite.MONO_INK:DesktopGraphite.MINT;
+        DesktopGraphite.install(mono);
     }
 
     public static void main(String[] args) {
@@ -7347,16 +7357,22 @@ public final class EdhomeDesktop extends JFrame {
         JLabel appearanceLabel=new JLabel("Motyw EDHOME");
         appearanceLabel.setForeground(APP_TEXT);
         appearance.add(appearanceLabel);
-        JComboBox<String> theme=new JComboBox<>(new String[]{"Obecny wygląd","Grafitowy · Mięta"});
-        theme.setSelectedIndex(PREFS.getBoolean(DESKTOP_GRAPHITE_PREF,false)?1:0);
+        JComboBox<String> theme=new JComboBox<>(new String[]{
+            "Obecny wygląd","Grafitowy · Mięta","Czarno-biały"});
+        String selectedTheme=preferredDesktopTheme();
+        theme.setSelectedIndex(java.util.Arrays.asList(DESKTOP_THEME_IDS).indexOf(selectedTheme));
         appearance.add(theme);
-        JLabel effect=new JLabel(graphiteActive?"Grafitowy jest włączony":"Obecny wygląd jest włączony");
+        JLabel effect=new JLabel(selectedTheme.equals(activeTheme)?"Wybrany motyw jest włączony":
+            "Zmiana po ponownym uruchomieniu EDHOME");
         effect.setForeground(APP_MUTED);
         appearance.add(effect);
         theme.addActionListener(event->{
-            boolean wanted=theme.getSelectedIndex()==1;
-            PREFS.putBoolean(DESKTOP_GRAPHITE_PREF,wanted);
-            effect.setText(wanted==graphiteActive?"Wybrany motyw jest włączony":
+            int index=theme.getSelectedIndex();
+            if(index<0)return;
+            String wanted=DESKTOP_THEME_IDS[index];
+            PREFS.put(DESKTOP_THEME_PREF,wanted);
+            PREFS.putBoolean(DESKTOP_GRAPHITE_PREF,"graphite".equals(wanted));
+            effect.setText(wanted.equals(activeTheme)?"Wybrany motyw jest włączony":
                 "Zmiana po ponownym uruchomieniu EDHOME");
         });
         content.add(appearance);

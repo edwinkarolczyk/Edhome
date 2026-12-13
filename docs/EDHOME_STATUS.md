@@ -1,3 +1,9 @@
+## 2026-12-13 — Czarno-biały (Android Beta 0.8.1.187 / Desktop Beta 0.7.0.154)
+
+- Opcjonalny motyw z czystym czarnym tłem, białym tekstem i przyciskami, szarymi kartami i stonowanymi dodatkami. Android wyświetla grafiki kafelków w odcieniach szarości bez modyfikowania plików i zachowuje zakładki Projektów.
+- Android: Ustawienia → Wygląd i kafelki → Motyw aplikacji → Czarno-biały → Zastosuj motyw. Windows: Ustawienia → Motyw EDHOME → Czarno-biały i pełne ponowne uruchomienie.
+- Grafitowy · Mięta, pozostałe motywy, dane i kolory ważnych stanów pozostają dostępne. Bez migracji danych i zmian Stable.
+
 ## 2026-12-13 — Automatyczne domykanie projektów (Android Beta 0.8.1.186)
 
 - Po wykonaniu wszystkich czynności projekt pokazuje „Prace ukończone” i wskazuje planowane zakupy, otwarte podprojekty lub aktywny licznik, które blokują automatyczne zamknięcie.

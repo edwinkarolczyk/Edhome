@@ -43,4 +43,21 @@ def luminance(rgb):
     return sum(c*k for c,k in zip(converted,(0.2126,0.7152,0.0722)))
 for fg in ("F4F7FA","B2BEC9","7DDFC4","F4BF64"):
     assert (luminance(fg)+0.05)/(luminance("1A232C")+0.05)>=4.5
+mono=skin.split("if (MONOCHROME.equals(requested))",1)[1].split("if (GLASS",1)[0]
+levels=__import__("re").findall(r'"#([0-9A-F]{6})"',mono)
+assert levels==["000000","141414","FFFFFF","ADADAD","FFFFFF","000000",
+                "191919","141414","3A3A3A","202020","000000"]
+assert "GRAPHITE.equals(name) || monochrome()" in skin
+for bg,fg in (("000000","FFFFFF"),("141414","ADADAD"),("FFFFFF","000000")):
+    hi,lo=sorted([luminance(bg),luminance(fg)],reverse=True)
+    assert (hi+0.05)/(lo+0.05)>=4.5
+assert "matrix.setSaturation(0f)" in main
+assert main.count("if(skin.monochrome())graphic.setColorFilter(monochromeArtworkFilter());")==2
+assert "if(skin.monochrome())drawable.setColorFilter(monochromeArtworkFilter());" in main
+assert "skin.projectPlanned()" in body
+assert '"Obecny wygląd","Grafitowy · Mięta","Czarno-biały"' in desktop
+assert 'PREFS.get(DESKTOP_THEME_PREF,fallback)' in desktop
+assert 'PREFS.put(DESKTOP_THEME_PREF,wanted)' in desktop
+assert 'DesktopGraphite.install(mono)' in desktop
+assert 'MONO_BG=Color.BLACK' in deskskin and 'MONO_INK=Color.WHITE' in deskskin
 print("Graphite palette, contrast, optional theme and project layout contract: PASS")
