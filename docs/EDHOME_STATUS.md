@@ -1,3 +1,9 @@
+## 2026-12-13 — Krótkie zakładki ustawień (Android Beta 0.8.1.188)
+
+- Sześć zakładek zostaje na górze: Ogólne, Wygląd, Magazyn, NFC i skan, Alarmy, Połączenia. Każda pokazuje krótką listę tematów; stuknięcie otwiera tylko wybrane ustawienia, a Cofnij wraca do listy.
+- Motyw jest pierwszą pozycją w Wyglądzie. Układ Startu, grafiki i gesty są osobno. Ogólne daje skrót do aktualizacji i kopii. Przełączniki zastępują listy Tak/Nie.
+- Dotychczasowe opcje i zapisane wartości pozostają. Skróty z kopii i połączenia z PC otwierają właściwy ekran. Windows i Stable bez zmian.
+
 ## 2026-12-13 — Czarno-biały (Android Beta 0.8.1.187 / Desktop Beta 0.7.0.154)
 
 - Opcjonalny motyw z czystym czarnym tłem, białym tekstem i przyciskami, szarymi kartami i stonowanymi dodatkami. Android wyświetla grafiki kafelków w odcieniach szarości bez modyfikowania plików i zachowuje zakładki Projektów.

@@ -697,12 +697,13 @@ public final class MainActivity extends Activity {
         final String calendarMonth;
         final String calendarDay;
         final String calendarView;
+        final String settingsPane;
 
         NavState(String screen,int scrollY,long selectedProjectId,
                 long selectedMemberId,String membersReturnScreen,
                 String tasksFilter,int tasksPage,String pantrySearch,
                 int pantryPage,String pantryCategoryFilter,
-                String calendarMonth,String calendarDay,String calendarView) {
+                String calendarMonth,String calendarDay,String calendarView,String settingsPane) {
             this.screen=screen;this.scrollY=scrollY;
             this.selectedProjectId=selectedProjectId;
             this.selectedMemberId=selectedMemberId;
@@ -712,8 +713,10 @@ public final class MainActivity extends Activity {
             this.pantryCategoryFilter=pantryCategoryFilter;
             this.calendarMonth=calendarMonth;this.calendarDay=calendarDay;
             this.calendarView=calendarView;
+            this.settingsPane=settingsPane;
         }
     }
+    private String settingsPane="";
     private final java.util.ArrayDeque<NavState> navigationHistory=
         new java.util.ArrayDeque<>();
 
@@ -1924,7 +1927,7 @@ public final class MainActivity extends Activity {
         return new NavState(screen,screenScrollY.getOrDefault(screen,0),
             selectedProjectId,selectedMemberId,membersReturnScreen,
             tasksFilter,tasksPage,pantrySearch,pantryPage,pantryCategoryFilter,
-            calendarMonth,calendarDay,calendarView);
+            calendarMonth,calendarDay,calendarView,settingsPane);
     }
 
     private void pushNavigationState() {
@@ -1946,6 +1949,7 @@ public final class MainActivity extends Activity {
         calendarMonth=state.calendarMonth;
         calendarDay=state.calendarDay;
         calendarView=state.calendarView;
+        settingsPane=state.settingsPane;
         screenScrollY.put(state.screen,state.scrollY);
         navigateTo(state.screen,false);
     }
@@ -1953,8 +1957,13 @@ public final class MainActivity extends Activity {
     private void navigateTo(String destination,boolean rememberCurrent) {
         if(destination==null||destination.trim().isEmpty())destination="home";
         if ("paycheck_private".equals(destination)) destination="paycheck";
-        if(rememberCurrent&&!destination.equals(screen))
+        if(rememberCurrent&&!destination.equals(screen)) {
             pushNavigationState();
+            if("settings".equals(destination)) {
+                settingsPane="";
+                screenScrollY.put("settings",0);
+            }
+        }
 
         if (!"paycheck_private".equals(destination)
                 && privatePaycheckSession != null) {
@@ -1989,6 +1998,10 @@ public final class MainActivity extends Activity {
     }
 
     private void goBack() {
+        if("settings".equals(screen)&&!settingsPane.isEmpty()) {
+            showSettingsPane("");
+            return;
+        }
         if(!navigationHistory.isEmpty()) {
             NavState previous=navigationHistory.removeLast();
             DiagnosticLog.event("NAV_BACK",
@@ -2124,7 +2137,8 @@ public final class MainActivity extends Activity {
             fullCalendarMonth ? 0 : dp(structuredInterfaceShell() ? 7 : 8),
             dp(pageSide), fullCalendarMonth ? 0 : dp(12));
         scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
-        LinearLayout.LayoutParams scrollParams = (structuredInterfaceShell()||graphiteProject)
+        LinearLayout.LayoutParams scrollParams = (structuredInterfaceShell()||graphiteProject
+            ||"settings".equals(screen))
             ? new LinearLayout.LayoutParams(-1, 0, 1f)
             : new LinearLayout.LayoutParams(-1, -1);
         if (fullCalendarMonth) {
@@ -2503,10 +2517,7 @@ public final class MainActivity extends Activity {
             note("Nie wybieraj zastępowania danych bez sprawdzenia kopii "
                 +"z obu urządzeń.");
         }
-        button("Ustawienia zaawansowane / rozłącz",()->{
-            prefs.edit().putBoolean("settings_open_desktop",true).apply();
-            go("settings");
-        });
+        button("Ustawienia zaawansowane / rozłącz",this::openDesktopSettingsPane);
         note("Gdy PC jest włączony, ale nadal czerwono: na komputerze "
             +"przejdź do Ustawienia → Napraw połączenie telefonu / zaporę Windows. "
             +"Wyłącz VPN i sieć gościnną na czas parowania. Nie usuwaj danych "
@@ -24333,144 +24344,175 @@ public final class MainActivity extends Activity {
             + " znaków logów diagnostycznych. Wklej je do czatu.");
     }
 
-    /** Stały pasek zakładek Ustawień — pozostaje dostępny podczas przewijania formularza. */
+    private static final String[] SETTINGS_KEYS={"general","appearance","storage",
+        "scan","notifications","connection"};
+    private static final String[] SETTINGS_TITLES={"Ogólne","Wygląd","Magazyn",
+        "NFC i skan","Alarmy","Połączenia"};
+
     private String settingsSelectedTab() {
         String saved=prefs.getString("settings_selected_tab","general");
-        switch(saved) {
-            case "general": case "appearance": case "storage":
-            case "scan": case "notifications": case "connection":
-                return saved;
-            default: return "general";
-        }
+        for(String key:SETTINGS_KEYS)if(key.equals(saved))return key;
+        return "general";
     }
 
+    private void showSettingsPane(String pane) {
+        settingsPane=pane;
+        if(pageScroll!=null)pageScroll.scrollTo(0,0);
+        screenScrollY.put("settings",0);
+        render();
+    }
+
+    private void openDesktopSettingsPane() {
+        if(!"settings".equals(screen))pushNavigationState();
+        prefs.edit().putString("settings_selected_tab","connection").apply();
+        settingsPane="desktop";
+        screenScrollY.put("settings",0);
+        navigateTo("settings",false);
+    }
+
+    /** Zakładki są poza ScrollView i nie znikają podczas edycji opcji. */
     private void addSettingsTopNavigation() {
         final String selected=settingsSelectedTab();
-        final String[] keys={"general","appearance","storage",
-            "scan","notifications","connection"};
-        final String[] titles={"Ogólne","Wygląd","Magazyn",
-            "NFC i skan","Alarmy","Połączenia"};
-        final String[] icons={"⌂","◉","▣","◈","♧","↔"};
         LinearLayout bar=new LinearLayout(this);
         bar.setOrientation(LinearLayout.VERTICAL);
-        bar.setPadding(dp(9),dp(6),dp(9),dp(6));
+        bar.setPadding(dp(12),dp(4),dp(12),dp(6));
         bar.setBackgroundColor(bg);
-        bar.setElevation(dp(3));
+        LinearLayout heading=new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout brand=new LinearLayout(this);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        brand.addView(text("Ustawienia",23,true));
+        TextView version=text(appHeaderLabel(),10,false);
+        version.setTextColor(subdued);
+        brand.addView(version);
+        heading.addView(brand,new LinearLayout.LayoutParams(0,-2,1f));
+        TextView back=graphiteAction("‹ Cofnij","Cofnij w ustawieniach",false,this::goBack);
+        heading.addView(back,new LinearLayout.LayoutParams(-2,dp(48)));
+        bar.addView(heading,new LinearLayout.LayoutParams(-1,-2));
         for(int rowIndex=0;rowIndex<2;rowIndex++) {
             LinearLayout row=new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             for(int colIndex=0;colIndex<3;colIndex++) {
                 int index=rowIndex*3+colIndex;
-                final String tab=keys[index];
+                final String tab=SETTINGS_KEYS[index];
                 final boolean active=tab.equals(selected);
-                Button button=new Button(this);
-                button.setAllCaps(false);
-                button.setText(icons[index]+" "+titles[index]);
-                button.setTextSize(12);
-                button.setSingleLine(true);
-                button.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                button.setMinHeight(0);
-                button.setMinimumHeight(0);
-                button.setPadding(dp(3),0,dp(3),0);
-                button.setTextColor(active?skin.accentInk:ink);
-                button.setBackground(rounded(active?accent:surface));
+                final String label=SETTINGS_TITLES[index];
+                TextView button=graphiteAction(label,"Zakładka "+label,active,()->{
+                    if(tab.equals(settingsSelectedTab())&&settingsPane.isEmpty())return;
+                    prefs.edit().putString("settings_selected_tab",tab).apply();
+                    DiagnosticLog.event("SETTINGS_TAB_CHANGED","tab="+tab);
+                    showSettingsPane("");
+                });
                 button.setSelected(active);
-                button.setContentDescription("Ustawienia: "+titles[index]
-                    +(active?" • aktywna zakładka":" • otwórz zakładkę"));
-                LinearLayout.LayoutParams params=
-                    new LinearLayout.LayoutParams(0,dp(42),1f);
+                button.setMinHeight(dp(48));
+                button.setTextSize(13);
+                LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1f);
                 params.setMargins(dp(2),dp(2),dp(2),dp(2));
                 row.addView(button,params);
-                button.setOnClickListener(v->{
-                    if(tab.equals(settingsSelectedTab()))return;
-                    prefs.edit().putString("settings_selected_tab",tab).apply();
-                    if(pageScroll!=null)pageScroll.scrollTo(0,0);
-                    screenScrollY.put("settings",0);
-                    DiagnosticLog.event("SETTINGS_TAB_CHANGED","tab="+tab);
-                    render();
-                });
             }
             bar.addView(row,new LinearLayout.LayoutParams(-1,-2));
         }
         root.addView(bar,0,new LinearLayout.LayoutParams(-1,-2));
     }
 
-    private LinearLayout settingsAccordion(String key,String title,String summary,
-            boolean openByDefault) {
-        LinearLayout shell=card();
-        boolean open=prefs.getBoolean("settings_open_"+key,openByDefault);
-        String categoryIcon =
-            "general".equals(key)?"⌂": "users".equals(key)?"♙":
-            "nfc".equals(key)?"◈": "storage".equals(key)?"▣":
-            "scanner".equals(key)?"▦": "appearance".equals(key)?"◉":
-            "notifications".equals(key)?"♧": "supla".equals(key)?"⌁":
-            "desktop".equals(key)?"↔": "data".equals(key)?"▤":"⚙";
-        String categoryTitle=categoryIcon+"  "+title;
-        shell.setBackground(skin.panel(this,skin.tileTop,18));
-        TextView heading=text((open?"▾ ":"▸ ")+categoryTitle,18,true);
-        heading.setMinHeight(dp(48));
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        shell.addView(heading);
-        TextView description=text(summary,13,false);
-        description.setTextColor(subdued);
-        shell.addView(description);
-        LinearLayout content=new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(0,dp(6),0,0);
-        content.setVisibility(open?View.VISIBLE:View.GONE);
-        shell.addView(content,new LinearLayout.LayoutParams(-1,-2));
-        Runnable toggle=()->{
-            boolean nowOpen=content.getVisibility()!=View.VISIBLE;
-            content.setVisibility(nowOpen?View.VISIBLE:View.GONE);
-            heading.setText((nowOpen?"▾ ":"▸ ")+categoryTitle);
-            prefs.edit().putBoolean("settings_open_"+key,nowOpen).apply();
-        };
-        heading.setOnClickListener(v->toggle.run());
-        description.setOnClickListener(v->toggle.run());
-        shell.setOnClickListener(v->toggle.run());
-        shell.setContentDescription(title+(open?" • Zwiń":" • Rozwiń"));
-        return content;
+    private LinearLayout settingsPanel(String name,String description) {
+        LinearLayout panel=card();
+        panel.addView(text(name,19,true));
+        TextView help=text(description,13,false);
+        help.setTextColor(subdued);
+        panel.addView(help);
+        return panel;
     }
 
-    private LinearLayout settingsNestedAccordion(LinearLayout parent,String key,
-            String title,boolean openByDefault) {
-        boolean open=prefs.getBoolean("settings_nested_"+key,openByDefault);
-        TextView heading=text((open?"▾ ":"▸ ")+title,16,true);
-        heading.setMinHeight(dp(42));
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        parent.addView(heading);
+    private void settingsLink(String label,String detail,Runnable action) {
+        LinearLayout box=card();
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setMinimumHeight(dp(56));
         LinearLayout content=new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(8),0,0,dp(4));
-        content.setVisibility(open?View.VISIBLE:View.GONE);
-        parent.addView(content,new LinearLayout.LayoutParams(-1,-2));
-        heading.setOnClickListener(v->{
-            boolean nowOpen=content.getVisibility()!=View.VISIBLE;
-            content.setVisibility(nowOpen?View.VISIBLE:View.GONE);
-            heading.setText((nowOpen?"▾ ":"▸ ")+title);
-            prefs.edit().putBoolean("settings_nested_"+key,nowOpen).apply();
-        });
-        return content;
+        content.addView(text(label,16,true));
+        if(!detail.isEmpty()) {
+            TextView subtitle=text(detail,12,false);
+            subtitle.setTextColor(subdued);
+            content.addView(subtitle);
+        }
+        box.addView(content,new LinearLayout.LayoutParams(0,-2,1f));
+        TextView arrow=text("›",24,true);
+        arrow.setTextColor(subdued);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        box.addView(arrow);
+        box.setContentDescription(detail.isEmpty()?label:label+", "+detail);
+        box.setFocusable(true);
+        box.setOnClickListener(v->action.run());
+        touchFeedback(box);
+    }
+
+    private void settingsChoice(String pane,String label,String detail) {
+        settingsLink(label,detail,()->showSettingsPane(pane));
+    }
+
+    private void settingsOverview(String selected) {
+        switch(selected) {
+            case "appearance":
+                settingsChoice("appearance","Motyw aplikacji",skin.name);
+                settingsChoice("home_layout","Układ Startu","Interfejs i liczba kafelków");
+                settingsChoice("tile_art","Ikony i grafiki","Ikony 3D i tła kafelków");
+                settingsChoice("tile_gestures","Gesty kafelków","Czas przytrzymania i przeciągania");
+                break;
+            case "storage":
+                settingsChoice("storage","Widoczność","Miniatury, rzeczy, pudełka i miejsca");
+                settingsChoice("thing_actions","Rzeczy i narzędzia","Widoczne akcje na karcie");
+                settingsChoice("box_actions","Pudełka","Widoczne akcje na karcie");
+                settingsChoice("place_actions","Miejsca","Widoczne akcje na karcie");
+                break;
+            case "scan":
+                settingsChoice("nfc","NFC","Nasłuch i działanie po zbliżeniu taga");
+                settingsChoice("nfc_types","Reguły NFC dla typów","Rzeczy, pudełka, miejsca i inne");
+                settingsChoice("scanner","Skaner QR i produktów","Działanie po skanie i czas wyjmowania");
+                break;
+            case "notifications":
+                settingsChoice("notifications","Przypomnienia i cisza",
+                    (prefs.getBoolean("reminders_enabled",false)?"Włączone":"Wyłączone")
+                        +" · cisza "+quietHoursStart()+"–"+quietHoursEnd());
+                settingsChoice("signals","Dźwięk i wibracje","Sygnały aplikacji i test");
+                settingsChoice("alarm_permissions","Zgody Androida","Dokładne alarmy i kanał powiadomień");
+                settingsChoice("project_work","Licznik Projektów","Przypomnienie o trwającej pracy");
+                break;
+            case "connection":
+                if(BetaUpdater.isBeta()) {
+                    settingsChoice("desktop","Komputer i Wi-Fi","Parowanie, synchronizacja i rozłączanie");
+                    settingsChoice("supla","SUPLA","Połączenie z chmurą i urządzenia");
+                }
+                settingsChoice("data","Kopie i diagnostyka","Kopie danych oraz narzędzia serwisowe");
+                break;
+            default:
+                settingsChoice("general","Gospodarstwo","Nazwa gospodarstwa");
+                settingsChoice("users","Użytkownicy","Profile, role i PIN");
+                settingsLink("Aktualizacje",BuildConfig.VERSION_NAME,()->go("updates"));
+                settingsLink("Kopia danych","Zapisz lub przywróć kopię",()->go("backup"));
+                settingsLink("Sugestie i błędy","Otwórz formularz zgłoszenia",this::showSuggestionDialog);
+        }
     }
 
     private void settingsYesNo(LinearLayout container,String label,String prefKey,
             boolean defaultValue,Runnable afterChange) {
-        container.addView(text(label,14,true));
-        Spinner choice=new Spinner(this);
-        choice.setAdapter(themeSpinnerAdapter(java.util.Arrays.asList("Tak","Nie")));
-        boolean current=prefs.getBoolean(prefKey,defaultValue);
-        choice.setSelection(current?0:1);
-        choice.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent,View view,
-                    int position,long id) {
-                boolean selected=position==0;
-                if(selected==prefs.getBoolean(prefKey,defaultValue))return;
-                prefs.edit().putBoolean(prefKey,selected).apply();
-                if(afterChange!=null)afterChange.run();
-            }
-            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        android.widget.Switch choice=new android.widget.Switch(this);
+        choice.setText(label);
+        choice.setTextColor(ink);
+        choice.setTextSize(14);
+        choice.setMinimumHeight(dp(48));
+        choice.setSwitchPadding(dp(12));
+        int[][] states={{android.R.attr.state_checked},{}};
+        choice.setThumbTintList(new ColorStateList(states,new int[]{accent,subdued}));
+        choice.setTrackTintList(new ColorStateList(states,new int[]{accent,skin.outline}));
+        choice.setChecked(prefs.getBoolean(prefKey,defaultValue));
+        choice.setOnCheckedChangeListener((view,checked)->{
+            if(checked==prefs.getBoolean(prefKey,defaultValue))return;
+            prefs.edit().putBoolean(prefKey,checked).apply();
+            if(afterChange!=null)afterChange.run();
         });
-        container.addView(choice,new LinearLayout.LayoutParams(-1,dp(52)));
+        container.addView(choice,new LinearLayout.LayoutParams(-1,-2));
     }
 
     private void settingsStorageAction(LinearLayout container,String kind,
@@ -24829,428 +24871,435 @@ public final class MainActivity extends Activity {
     }
 
     private void settings() {
-        final String selected=settingsSelectedTab();
-        header("Ustawienia");
-        note("Wybierz zakładkę u góry. Wyświetlane są tylko jej ustawienia.");
-
-        if("general".equals(selected)) {
-        LinearLayout general=settingsAccordion("general","Ogólne",
-            "Nazwa gospodarstwa i podstawowe ustawienia.",true);
-        EditText household=newTextInput();
-        household.setSingleLine(true);
-        household.setHint("Nazwa gospodarstwa");
-        household.setTextColor(ink);
-        household.setHintTextColor(subdued);
-        household.setText(prefs.getString("household","Moje gospodarstwo"));
-        general.addView(household,new LinearLayout.LayoutParams(-1,dp(54)));
-        smallButton(general,"Zapisz nazwę",()->{
-            String value=household.getText().toString().trim();
-            if(value.isEmpty()){household.setError("Podaj nazwę.");return;}
-            prefs.edit().putString("household",value).apply();
-            DiagnosticLog.event("HOUSEHOLD_RENAMED");
-            alert("Zapisano nazwę gospodarstwa.");
-        });
-
-        smallButton(general,"💡 Wyślij sugestię / zgłoś błąd",
-            this::showSuggestionDialog);
-        general.addView(text("Po kliknięciu otworzysz formularz GitHub; zgłoszenie "
-            +"zostanie opublikowane dopiero po Twoim potwierdzeniu.",12,false));
-
-        LinearLayout users=settingsAccordion("users","Użytkownicy",
-            "Profile, role, lokalny PIN i grafiki domowników.",false);
-        String activeUser=activeMemberName();
-        users.addView(text("Aktywny profil: "
-            +(activeUser.isEmpty()?"brak":activeUser),14,true));
-        smallButton(users,"Zarządzaj użytkownikami",()->{
-            membersReturnScreen="settings";
-            go("members");
-        });
-        users.addView(text("Dane profilu synchronizują się z Desktopem. "
-            +"PIN profilu pozostaje lokalnie na tym urządzeniu.",12,false));
+        final String selected=settingsPane;
+        if(selected.isEmpty()) {
+            settingsOverview(settingsSelectedTab());
+            return;
         }
 
-        if("scan".equals(selected)) {
-        LinearLayout nfc=settingsAccordion("nfc","NFC",
-            "Cała obsługa NFC: nasłuch, zachowanie po skanie i reguły typów.",true);
-        String hardware=nfcAdapter==null?"Brak modułu NFC"
-            :nfcAdapter.isEnabled()?"NFC w telefonie: WŁĄCZONE":"NFC w telefonie: WYŁĄCZONE";
-        nfc.addView(text(hardware+" • przypisane tagi: "+nfcAssignedCount(),14,true));
-        settingsYesNo(nfc,"Nasłuch NFC poza aktywną operacją",
-            NFC_GLOBAL_LISTEN_PREF,false,this::refreshNfcReaderMode);
-        settingsNfcAction(nfc,"Domyślne działanie po skanie NFC",
-            SCAN_DEFAULT_NFC,false);
-        LinearLayout nfcTypes=settingsNestedAccordion(nfc,"nfc_types",
-            "Reguły według typu obiektu",false);
-        settingsNfcAction(nfcTypes,"Rzeczy / narzędzia",scanTypeKey("nfc","thing"),true);
-        settingsNfcAction(nfcTypes,"Pudełka",scanTypeKey("nfc","box"),true);
-        settingsNfcAction(nfcTypes,"Miejsca",scanTypeKey("nfc","place"),true);
-        settingsNfcAction(nfcTypes,"Produkty spiżarni",scanTypeKey("nfc","pantry"),true);
-        settingsNfcAction(nfcTypes,"Pojazdy",scanTypeKey("nfc","vehicle"),true);
-        smallButton(nfc,"Otwórz Skaner EDHOME",()->go("scanner"));
-        smallButton(nfc,nfcAdapter!=null&&nfcAdapter.isEnabled()
-            ?"Ustawienia NFC telefonu":"Włącz NFC w telefonie",
-            this::openNfcPhoneSettings);
-        smallButton(nfc,"Telefon przejmuje tagi? • Diagnostyka",
-            this::showNfcSystemInterferenceHelp);
-        smallButton(nfc,"Przywróć domyślne reguły NFC",this::resetNfcScanRules);
-        nfc.addView(text("Przypisanie, zmiana i odpięcie taga są dostępne na karcie "
-            +"Rzeczy, Pudełka, Miejsca, Produktu lub Pojazdu. EDHOME zapisuje UID "
-            +"i nie nadpisuje pamięci taga. Operacje zmieniające dane nadal wymagają "
-            +"potwierdzenia.",12,false));
+        if("general".equals(selected)) {
+            LinearLayout general=settingsPanel("Gospodarstwo","Nazwa gospodarstwa.");
+            EditText household=newTextInput();
+            household.setSingleLine(true);
+            household.setHint("Nazwa gospodarstwa");
+            household.setTextColor(ink);
+            household.setHintTextColor(subdued);
+            household.setText(prefs.getString("household","Moje gospodarstwo"));
+            general.addView(household,new LinearLayout.LayoutParams(-1,dp(54)));
+            smallButton(general,"Zapisz nazwę",()->{
+                String value=household.getText().toString().trim();
+                if(value.isEmpty()){household.setError("Podaj nazwę.");return;}
+                prefs.edit().putString("household",value).apply();
+                DiagnosticLog.event("HOUSEHOLD_RENAMED");
+                alert("Zapisano nazwę gospodarstwa.");
+            });
+        }
+
+        if("users".equals(selected)) {
+            LinearLayout users=settingsPanel("Użytkownicy","Profile, role i PIN.");
+            String activeUser=activeMemberName();
+            users.addView(text("Aktywny profil: "
+                +(activeUser.isEmpty()?"brak":activeUser),14,true));
+            smallButton(users,"Zarządzaj użytkownikami",()->{
+                membersReturnScreen="settings";
+                go("members");
+            });
+            users.addView(text("Dane profilu synchronizują się z Desktopem. "
+                +"PIN profilu pozostaje lokalnie na tym urządzeniu.",12,false));
+        }
+
+        if("nfc".equals(selected)) {
+            LinearLayout nfc=settingsPanel("NFC","Nasłuch i domyślne działanie po odczycie taga.");
+            String hardware=nfcAdapter==null?"Brak modułu NFC"
+                :nfcAdapter.isEnabled()?"NFC w telefonie: WŁĄCZONE":"NFC w telefonie: WYŁĄCZONE";
+            nfc.addView(text(hardware+" • przypisane tagi: "+nfcAssignedCount(),14,true));
+            settingsYesNo(nfc,"Nasłuch NFC poza aktywną operacją",
+                NFC_GLOBAL_LISTEN_PREF,false,this::refreshNfcReaderMode);
+            settingsNfcAction(nfc,"Domyślne działanie po skanie NFC",
+                SCAN_DEFAULT_NFC,false);
+            smallButton(nfc,"Otwórz Skaner EDHOME",()->go("scanner"));
+            smallButton(nfc,nfcAdapter!=null&&nfcAdapter.isEnabled()
+                ?"Ustawienia NFC telefonu":"Włącz NFC w telefonie",
+                this::openNfcPhoneSettings);
+            smallButton(nfc,"Telefon przejmuje tagi? • Diagnostyka",
+                this::showNfcSystemInterferenceHelp);
+            smallButton(nfc,"Przywróć domyślne reguły NFC",this::resetNfcScanRules);
+            nfc.addView(text("Przypisanie, zmiana i odpięcie taga są dostępne na karcie "
+                +"Rzeczy, Pudełka, Miejsca, Produktu lub Pojazdu. EDHOME zapisuje UID "
+                +"i nie nadpisuje pamięci taga. Operacje zmieniające dane nadal wymagają "
+                +"potwierdzenia.",12,false));
+        }
+
+        if("nfc_types".equals(selected)) {
+            LinearLayout nfcTypes=settingsPanel("Reguły NFC dla typów","Możesz użyć reguły ogólnej lub wskazać inną dla danego typu.");
+            settingsNfcAction(nfcTypes,"Rzeczy / narzędzia",scanTypeKey("nfc","thing"),true);
+            settingsNfcAction(nfcTypes,"Pudełka",scanTypeKey("nfc","box"),true);
+            settingsNfcAction(nfcTypes,"Miejsca",scanTypeKey("nfc","place"),true);
+            settingsNfcAction(nfcTypes,"Produkty spiżarni",scanTypeKey("nfc","pantry"),true);
+            settingsNfcAction(nfcTypes,"Pojazdy",scanTypeKey("nfc","vehicle"),true);
+        }
+
+        if("scanner".equals(selected)) {
+            LinearLayout scannerSettings=settingsPanel("Skaner QR / produkty","Ustawienia wspólnego skanera i Spiżarni.");
+            scannerSettings.addView(text("Po skanie QR/kodu bez osobnej reguły: "
+                +scanActionLabel(prefs.getString(SCAN_DEFAULT_GLOBAL,"show")),14,false));
+            smallButton(scannerSettings,"Zmień ustawienie ogólne skanera",
+                this::showGlobalScanDefaultDialog);
+            Spinner takeDelay=new Spinner(this);
+            takeDelay.setAdapter(themeSpinnerAdapter(java.util.Arrays.asList(
+                "3 sekundy","5 sekund","8 sekund","10 sekund")));
+            int savedDelay=prefs.getInt(PantryTakeCountdown.DELAY_PREF,
+                PantryTakeCountdown.DEFAULT_SECONDS);
+            int delayChoice=1;
+            for(int i=0;i<PantryTakeCountdown.DELAY_OPTIONS.length;i++)
+                if(PantryTakeCountdown.DELAY_OPTIONS[i]==savedDelay)delayChoice=i;
+            takeDelay.setSelection(delayChoice);
+            scannerSettings.addView(text("Czas wyjmowania produktu",14,true));
+            scannerSettings.addView(takeDelay,new LinearLayout.LayoutParams(-1,dp(52)));
+            smallButton(scannerSettings,"Zapisz czas wyjmowania",()->{
+                int choice=takeDelay.getSelectedItemPosition();
+                if(choice<0||choice>=PantryTakeCountdown.DELAY_OPTIONS.length)return;
+                prefs.edit().putInt(PantryTakeCountdown.DELAY_PREF,
+                    PantryTakeCountdown.DELAY_OPTIONS[choice]).apply();
+                DiagnosticLog.event("PANTRY_TAKE_DELAY_SAVED");
+            });
         }
 
         if("storage".equals(selected)) {
-        LinearLayout storageSettings=settingsAccordion("storage","Magazyn",
-            "Co widać w Magazynie i które przyciski mają być pokazywane.",true);
-        settingsYesNo(storageSettings,"Galeria miniaturek rzeczy",
-            STORAGE_GALLERY_PREF,true,null);
-        LinearLayout types=settingsNestedAccordion(storageSettings,"storage_types",
-            "Widoczne typy",true);
-        settingsYesNo(types,"Rzeczy / narzędzia",STORAGE_SHOW_THINGS_PREF,true,null);
-        settingsYesNo(types,"Pudełka",STORAGE_SHOW_BOXES_PREF,true,null);
-        settingsYesNo(types,"Miejsca",STORAGE_SHOW_PLACES_PREF,true,null);
-        types.addView(text("Ukrycie typu zmienia tylko widok. Dane, QR i NFC "
-            +"pozostają. Skan ukrytego obiektu nadal może go tymczasowo pokazać.",
-            12,false));
-
-        LinearLayout thingActions=settingsNestedAccordion(storageSettings,
-            "thing_actions","Rzeczy / narzędzia • widoczne akcje",false);
-        settingsStorageAction(thingActions,"thing","photo","Zdjęcie / miniatura");
-        settingsStorageAction(thingActions,"thing","qr","Pokaż QR");
-        settingsStorageAction(thingActions,"thing","nfc","NFC");
-        settingsStorageAction(thingActions,"thing","print","Drukuj etykietę / PDF");
-        settingsStorageAction(thingActions,"thing","move","Przenieś / edytuj");
-        settingsStorageAction(thingActions,"thing","lend","Wypożycz / zwrot");
-        settingsStorageAction(thingActions,"thing","delete","Usuń");
-
-        LinearLayout boxActions=settingsNestedAccordion(storageSettings,
-            "box_actions","Pudełka • widoczne akcje",false);
-        settingsStorageAction(boxActions,"box","photo","Zdjęcie / miniatura");
-        settingsStorageAction(boxActions,"box","qr","Pokaż QR");
-        settingsStorageAction(boxActions,"box","nfc","NFC");
-        settingsStorageAction(boxActions,"box","print","Drukuj etykietę / PDF");
-        settingsStorageAction(boxActions,"box","move","Przenieś / edytuj");
-        settingsStorageAction(boxActions,"box","delete","Usuń");
-
-        LinearLayout placeActions=settingsNestedAccordion(storageSettings,
-            "place_actions","Miejsca • widoczne akcje",false);
-        settingsStorageAction(placeActions,"place","qr","QR / etykieta miejsca");
-        settingsStorageAction(placeActions,"place","nfc","NFC");
+            LinearLayout storageSettings=settingsPanel("Widoczność w Magazynie","Ukrycie nie usuwa danych i nie wyłącza skanowania.");
+            settingsYesNo(storageSettings,"Galeria miniaturek rzeczy",
+                STORAGE_GALLERY_PREF,true,null);
+            settingsYesNo(storageSettings,"Rzeczy / narzędzia",STORAGE_SHOW_THINGS_PREF,true,null);
+            settingsYesNo(storageSettings,"Pudełka",STORAGE_SHOW_BOXES_PREF,true,null);
+            settingsYesNo(storageSettings,"Miejsca",STORAGE_SHOW_PLACES_PREF,true,null);
         }
 
-        if("scan".equals(selected)) {
-        LinearLayout scannerSettings=settingsAccordion("scanner","Skaner QR / produkty",
-            "Zachowanie wspólnego skanera i czas wyjmowania ze Spiżarni.",false);
-        scannerSettings.addView(text("Po skanie QR/kodu bez osobnej reguły: "
-            +scanActionLabel(prefs.getString(SCAN_DEFAULT_GLOBAL,"show")),14,false));
-        smallButton(scannerSettings,"Zmień ustawienie ogólne skanera",
-            this::showGlobalScanDefaultDialog);
-        Spinner takeDelay=new Spinner(this);
-        takeDelay.setAdapter(themeSpinnerAdapter(java.util.Arrays.asList(
-            "3 sekundy","5 sekund","8 sekund","10 sekund")));
-        int savedDelay=prefs.getInt(PantryTakeCountdown.DELAY_PREF,
-            PantryTakeCountdown.DEFAULT_SECONDS);
-        int delayChoice=1;
-        for(int i=0;i<PantryTakeCountdown.DELAY_OPTIONS.length;i++)
-            if(PantryTakeCountdown.DELAY_OPTIONS[i]==savedDelay)delayChoice=i;
-        takeDelay.setSelection(delayChoice);
-        scannerSettings.addView(text("Czas wyjmowania produktu",14,true));
-        scannerSettings.addView(takeDelay,new LinearLayout.LayoutParams(-1,dp(52)));
-        smallButton(scannerSettings,"Zapisz czas wyjmowania",()->{
-            int choice=takeDelay.getSelectedItemPosition();
-            if(choice<0||choice>=PantryTakeCountdown.DELAY_OPTIONS.length)return;
-            prefs.edit().putInt(PantryTakeCountdown.DELAY_PREF,
-                PantryTakeCountdown.DELAY_OPTIONS[choice]).apply();
-            DiagnosticLog.event("PANTRY_TAKE_DELAY_SAVED");
-        });
+        if("thing_actions".equals(selected)) {
+            LinearLayout thingActions=settingsPanel("Rzeczy i narzędzia","Wybierz akcje widoczne na karcie.");
+            settingsStorageAction(thingActions,"thing","photo","Zdjęcie / miniatura");
+            settingsStorageAction(thingActions,"thing","qr","Pokaż QR");
+            settingsStorageAction(thingActions,"thing","nfc","NFC");
+            settingsStorageAction(thingActions,"thing","print","Drukuj etykietę / PDF");
+            settingsStorageAction(thingActions,"thing","move","Przenieś / edytuj");
+            settingsStorageAction(thingActions,"thing","lend","Wypożycz / zwrot");
+            settingsStorageAction(thingActions,"thing","delete","Usuń");
+        }
+
+        if("box_actions".equals(selected)) {
+            LinearLayout boxActions=settingsPanel("Pudełka","Wybierz akcje widoczne na karcie.");
+            settingsStorageAction(boxActions,"box","photo","Zdjęcie / miniatura");
+            settingsStorageAction(boxActions,"box","qr","Pokaż QR");
+            settingsStorageAction(boxActions,"box","nfc","NFC");
+            settingsStorageAction(boxActions,"box","print","Drukuj etykietę / PDF");
+            settingsStorageAction(boxActions,"box","move","Przenieś / edytuj");
+            settingsStorageAction(boxActions,"box","delete","Usuń");
+        }
+
+        if("place_actions".equals(selected)) {
+            LinearLayout placeActions=settingsPanel("Miejsca","Wybierz akcje widoczne na karcie.");
+            settingsStorageAction(placeActions,"place","qr","QR / etykieta miejsca");
+            settingsStorageAction(placeActions,"place","nfc","NFC");
         }
 
         if("appearance".equals(selected)) {
-        LinearLayout appearance=settingsAccordion("appearance","Wygląd i kafelki",
-            "Motyw, interfejs, ikony oraz gesty na panelu głównym.",true);
+            LinearLayout appearance=settingsPanel("Motyw aplikacji","Wybierz kolorystykę całego EDHOME.");
+            Spinner themeChoice=new Spinner(this);
+            themeChoice.setAdapter(themeSpinnerAdapter(java.util.Arrays.asList(UiSkin.THEMES)));
+            int currentTheme=java.util.Arrays.asList(UiSkin.THEMES).indexOf(skin.name);
+            themeChoice.setSelection(Math.max(0,currentTheme));
+            appearance.addView(themeChoice,new LinearLayout.LayoutParams(-1,dp(52)));
+            smallButton(appearance,"Zastosuj motyw",()->{
+                int choice=themeChoice.getSelectedItemPosition();
+                if(choice<0||choice>=UiSkin.THEMES.length)return;
+                String selectedTheme=UiSkin.THEMES[choice];
+                if(skin.name.equals(selectedTheme))return;
+                prefs.edit().putString("theme",selectedTheme).apply();
+                DiagnosticLog.event("THEME_CHANGED");
+                render();
+            });
+        }
 
-        if (BetaUpdater.isBeta())
-            smallButton(appearance,"Układ Pastelowy • Styl 1 (3 × 8)",
-                this::confirmApplyPastelHomePreset);
+        if("home_layout".equals(selected)) {
+            LinearLayout appearance=settingsPanel("Układ Startu","Zmień interfejs i liczbę kafelków na stronie.");
+            if (BetaUpdater.isBeta())
+                smallButton(appearance,"Układ Pastelowy • Styl 1 (3 × 8)",
+                    this::confirmApplyPastelHomePreset);
 
-        appearance.addView(text("Interfejs EDHOME",14,true));
-        Spinner interfaceChoice=new Spinner(this);
-        java.util.List<String> interfaceLabels=java.util.Arrays.asList(
-            "Obecny interfejs", "Koncepcja 5", "Koncepcja 8");
-        interfaceChoice.setAdapter(themeSpinnerAdapter(interfaceLabels));
-        String currentInterface=homeInterfaceMode();
-        interfaceChoice.setSelection(HOME_INTERFACE_CONCEPT5.equals(currentInterface)
-            ? 1 : HOME_INTERFACE_CONCEPT8.equals(currentInterface) ? 2 : 0);
-        appearance.addView(interfaceChoice,new LinearLayout.LayoutParams(-1,dp(52)));
-        appearance.addView(text(
-            "Koncepcja 5 i Koncepcja 8 są dodatkowymi interfejsami. "
-                +"Nie usuwają obecnego układu, kafelków ani danych. "
-                +"Możesz wrócić do obecnego interfejsu w dowolnym momencie.",
-            12,false));
-        smallButton(appearance,"Zastosuj interfejs",()->{
-            int selectedInterface=interfaceChoice.getSelectedItemPosition();
-            String mode=selectedInterface==1 ? HOME_INTERFACE_CONCEPT5
-                : selectedInterface==2 ? HOME_INTERFACE_CONCEPT8
-                : HOME_INTERFACE_CURRENT;
-            prefs.edit().putString(HOME_INTERFACE_PREF,mode).apply();
-            homeShowcasePage=0;
-            homeEditMode=false;
-            DiagnosticLog.event("HOME_INTERFACE_CHANGED","mode="+mode);
-            render();
-        });
+            appearance.addView(text("Interfejs EDHOME",14,true));
+            Spinner interfaceChoice=new Spinner(this);
+            java.util.List<String> interfaceLabels=java.util.Arrays.asList(
+                "Obecny interfejs", "Koncepcja 5", "Koncepcja 8");
+            interfaceChoice.setAdapter(themeSpinnerAdapter(interfaceLabels));
+            String currentInterface=homeInterfaceMode();
+            interfaceChoice.setSelection(HOME_INTERFACE_CONCEPT5.equals(currentInterface)
+                ? 1 : HOME_INTERFACE_CONCEPT8.equals(currentInterface) ? 2 : 0);
+            appearance.addView(interfaceChoice,new LinearLayout.LayoutParams(-1,dp(52)));
+            appearance.addView(text(
+                "Koncepcja 5 i Koncepcja 8 są dodatkowymi interfejsami. "
+                    +"Nie usuwają obecnego układu, kafelków ani danych. "
+                    +"Możesz wrócić do obecnego interfejsu w dowolnym momencie.",
+                12,false));
+            smallButton(appearance,"Zastosuj interfejs",()->{
+                int selectedInterface=interfaceChoice.getSelectedItemPosition();
+                String mode=selectedInterface==1 ? HOME_INTERFACE_CONCEPT5
+                    : selectedInterface==2 ? HOME_INTERFACE_CONCEPT8
+                    : HOME_INTERFACE_CURRENT;
+                prefs.edit().putString(HOME_INTERFACE_PREF,mode).apply();
+                homeShowcasePage=0;
+                homeEditMode=false;
+                DiagnosticLog.event("HOME_INTERFACE_CHANGED","mode="+mode);
+                render();
+            });
 
-        Spinner themeChoice=new Spinner(this);
-        themeChoice.setAdapter(themeSpinnerAdapter(java.util.Arrays.asList(UiSkin.THEMES)));
-        int currentTheme=java.util.Arrays.asList(UiSkin.THEMES).indexOf(skin.name);
-        themeChoice.setSelection(Math.max(0,currentTheme));
-        appearance.addView(text("Motyw aplikacji",14,true));
-        appearance.addView(text("Grafitowy · Mięta i Czarno-biały zmieniają wygląd aplikacji "
-            +"i włączają widok Projektów z zakładkami.",12,false));
-        appearance.addView(themeChoice,new LinearLayout.LayoutParams(-1,dp(52)));
-        smallButton(appearance,"Zastosuj motyw",()->{
-            int choice=themeChoice.getSelectedItemPosition();
-            if(choice<0||choice>=UiSkin.THEMES.length)return;
-            String selectedTheme=UiSkin.THEMES[choice];
-            if(skin.name.equals(selectedTheme))return;
-            prefs.edit().putString("theme",selectedTheme).apply();
-            DiagnosticLog.event("THEME_CHANGED");
-            render();
-        });
-        Spinner homePageSlots=new Spinner(this);
-        java.util.List<String> homePageSlotLabels=java.util.Arrays.asList(
-            "6 miejsc • 3 × 2",
-            "9 miejsc • 3 × 3",
-            "12 miejsc • 3 × 4",
-            "15 miejsc • 3 × 5",
-            "18 miejsc • 3 × 6",
-            "21 miejsc • 3 × 7",
-            "24 miejsca • 3 × 8");
-        homePageSlots.setAdapter(themeSpinnerAdapter(homePageSlotLabels));
-        int currentPageSlots=homePageCapacity();
-        int pageSlotSelection=1;
-        for(int i=0;i<HomeTileLayout.PAGE_SLOT_OPTIONS.length;i++)
-            if(HomeTileLayout.PAGE_SLOT_OPTIONS[i]==currentPageSlots)
-                pageSlotSelection=i;
-        homePageSlots.setSelection(pageSlotSelection);
-        appearance.addView(text("Miejsca na jednej stronie Start",14,true));
-        appearance.addView(homePageSlots,new LinearLayout.LayoutParams(-1,dp(52)));
-        appearance.addView(text(
-            "3 kolumny pozostają stałe. Szeroki kafelek zajmuje 2 miejsca. "
-                +"Po zmianie liczby miejsc kolejność kafelków zostaje zachowana.",
-            12,false));
-        smallButton(appearance,"Zapisz liczbę miejsc na stronie",()->{
-            int choice=homePageSlots.getSelectedItemPosition();
-            if(choice<0||choice>=HomeTileLayout.PAGE_SLOT_OPTIONS.length)return;
-            int slots=HomeTileLayout.PAGE_SLOT_OPTIONS[choice];
-            if(!HomeTileLayout.validPageSlots(slots))return;
-            prefs.edit().putInt(HomeTileLayout.PAGE_SLOTS_KEY,slots).apply();
-            homeShowcasePage=0;
-            DiagnosticLog.event("HOME_PAGE_CAPACITY_SAVED","slots="+slots);
-            render();
-        });
-        if (skin.showcase()) {
-            settingsYesNo(appearance,
-                "Układ Start 3 × 3 zgodny z projektem",
-                "showcase_project_layout", true, () -> {
-                    homeShowcasePage = 0;
+            Spinner homePageSlots=new Spinner(this);
+            java.util.List<String> homePageSlotLabels=java.util.Arrays.asList(
+                "6 miejsc • 3 × 2",
+                "9 miejsc • 3 × 3",
+                "12 miejsc • 3 × 4",
+                "15 miejsc • 3 × 5",
+                "18 miejsc • 3 × 6",
+                "21 miejsc • 3 × 7",
+                "24 miejsca • 3 × 8");
+            homePageSlots.setAdapter(themeSpinnerAdapter(homePageSlotLabels));
+            int currentPageSlots=homePageCapacity();
+            int pageSlotSelection=1;
+            for(int i=0;i<HomeTileLayout.PAGE_SLOT_OPTIONS.length;i++)
+                if(HomeTileLayout.PAGE_SLOT_OPTIONS[i]==currentPageSlots)
+                    pageSlotSelection=i;
+            homePageSlots.setSelection(pageSlotSelection);
+            appearance.addView(text("Miejsca na jednej stronie Start",14,true));
+            appearance.addView(homePageSlots,new LinearLayout.LayoutParams(-1,dp(52)));
+            appearance.addView(text(
+                "3 kolumny pozostają stałe. Szeroki kafelek zajmuje 2 miejsca. "
+                    +"Po zmianie liczby miejsc kolejność kafelków zostaje zachowana.",
+                12,false));
+            smallButton(appearance,"Zapisz liczbę miejsc na stronie",()->{
+                int choice=homePageSlots.getSelectedItemPosition();
+                if(choice<0||choice>=HomeTileLayout.PAGE_SLOT_OPTIONS.length)return;
+                int slots=HomeTileLayout.PAGE_SLOT_OPTIONS[choice];
+                if(!HomeTileLayout.validPageSlots(slots))return;
+                prefs.edit().putInt(HomeTileLayout.PAGE_SLOTS_KEY,slots).apply();
+                homeShowcasePage=0;
+                DiagnosticLog.event("HOME_PAGE_CAPACITY_SAVED","slots="+slots);
+                render();
+            });
+            if (skin.showcase()) {
+                settingsYesNo(appearance,
+                    "Układ Start 3 × 3 zgodny z projektem",
+                    "showcase_project_layout", true, () -> {
+                        homeShowcasePage = 0;
+                    });
+                appearance.addView(text(
+                    "Włączone: pierwsza strona zachowuje kolejność projektu 1:1; "
+                        + "pozostałe kafelki są na kolejnych stronach. "
+                        + "Wyłączenie wraca do własnej kolejności bez usuwania ustawień.",
+                    12, false));
+            }
+        }
+
+        if("tile_art".equals(selected)) {
+            LinearLayout appearance=settingsPanel("Ikony i grafiki","Ikony domyślne i pełne tła kafelków.");
+            appearance.addView(text(IconPack3D.installed(this)
+                ?"Paczka 100 ikon AI 3D jest zainstalowana."
+                :"Paczka ikon AI 3D nie jest jeszcze zainstalowana.",13,false));
+            smallButton(appearance,"Opcjonalnie: importuj paczkę ikon ZIP",
+                this::importAi3dIconPack);
+            if(IconPack3D.installed(this)){
+                boolean active3d="ai3d".equals(prefs.getString("icon_style","standard"));
+                smallButton(appearance,active3d
+                    ?"Ikony domyślne: AI 3D → zmień na standardowe"
+                    :"Ikony domyślne: standardowe → zmień na AI 3D",()->{
+                    String next=active3d?"standard":"ai3d";
+                    prefs.edit().putString("icon_style",next)
+                        .putBoolean("icon_style_explicit",true).apply();
+                    render();
+                });
+            }
+            boolean fullTileArt=homeFullTileArtEnabled();
+            smallButton(appearance,fullTileArt
+                ?"Pełne grafiki kafelków jako tło: WŁ. → wyłącz"
+                :"Pełne grafiki kafelków jako tło: WYŁ. → włącz",()->{
+                    prefs.edit().putBoolean("home_tile_full_art",!fullTileArt).apply();
+                    DiagnosticLog.event("HOME_TILE_FULL_ART_CHANGED",
+                        "enabled="+(!fullTileArt));
+                    render();
                 });
             appearance.addView(text(
-                "Włączone: pierwsza strona zachowuje kolejność projektu 1:1; "
-                    + "pozostałe kafelki są na kolejnych stronach. "
-                    + "Wyłączenie wraca do własnej kolejności bez usuwania ustawień.",
-                12, false));
+                "Pełne tło działa tylko dla grafiki PNG/WebP przygotowanej jako "
+                    +"cały kafelek. Zwykłe ikony AI 3D pozostają ikonami. "
+                    +"Nazwa jest już częścią grafiki, więc EDHOME jej nie dubluje.",12,false));
         }
-        appearance.addView(text(IconPack3D.installed(this)
-            ?"Paczka 100 ikon AI 3D jest zainstalowana."
-            :"Paczka ikon AI 3D nie jest jeszcze zainstalowana.",13,false));
-        smallButton(appearance,"Opcjonalnie: importuj paczkę ikon ZIP",
-            this::importAi3dIconPack);
-        if(IconPack3D.installed(this)){
-            boolean active3d="ai3d".equals(prefs.getString("icon_style","standard"));
-            smallButton(appearance,active3d
-                ?"Ikony domyślne: AI 3D → zmień na standardowe"
-                :"Ikony domyślne: standardowe → zmień na AI 3D",()->{
-                String next=active3d?"standard":"ai3d";
-                prefs.edit().putString("icon_style",next)
-                    .putBoolean("icon_style_explicit",true).apply();
-                render();
-            });
-        }
-        boolean fullTileArt=homeFullTileArtEnabled();
-        smallButton(appearance,fullTileArt
-            ?"Pełne grafiki kafelków jako tło: WŁ. → wyłącz"
-            :"Pełne grafiki kafelków jako tło: WYŁ. → włącz",()->{
-                prefs.edit().putBoolean("home_tile_full_art",!fullTileArt).apply();
-                DiagnosticLog.event("HOME_TILE_FULL_ART_CHANGED",
-                    "enabled="+(!fullTileArt));
-                render();
-            });
-        appearance.addView(text(
-            "Pełne tło działa tylko dla grafiki PNG/WebP przygotowanej jako "
-                +"cały kafelek. Zwykłe ikony AI 3D pozostają ikonami. "
-                +"Nazwa jest już częścią grafiki, więc EDHOME jej nie dubluje.",12,false));
 
-        LinearLayout gestures=settingsNestedAccordion(appearance,"tile_gestures",
-            "Czas przytrzymania kafelków",false);
-        Spinner shortHold=new Spinner(this);
-        shortHold.setAdapter(themeSpinnerAdapter(java.util.Arrays.asList(
-            "0,30 s","0,45 s","0,60 s","0,80 s")));
-        int shortChoice=prefs.getInt(HomeTileLayout.SHORT_KEY,
-            HomeTileLayout.DEFAULT_SHORT_MS);
-        for(int i=0;i<HomeTileLayout.SHORT_OPTIONS.length;i++)
-            if(HomeTileLayout.SHORT_OPTIONS[i]==shortChoice)shortHold.setSelection(i);
-        gestures.addView(text("Menu po przytrzymaniu",13,true));
-        gestures.addView(shortHold,new LinearLayout.LayoutParams(-1,dp(52)));
-        Spinner dragHold=new Spinner(this);
-        dragHold.setAdapter(themeSpinnerAdapter(java.util.Arrays.asList(
-            "0,90 s","1,10 s","1,40 s","1,80 s")));
-        int dragChoice=prefs.getInt(HomeTileLayout.DRAG_KEY,
-            HomeTileLayout.DEFAULT_DRAG_MS);
-        for(int i=0;i<HomeTileLayout.DRAG_OPTIONS.length;i++)
-            if(HomeTileLayout.DRAG_OPTIONS[i]==dragChoice)dragHold.setSelection(i);
-        gestures.addView(text("Przeciąganie kafelka",13,true));
-        gestures.addView(dragHold,new LinearLayout.LayoutParams(-1,dp(52)));
-        smallButton(gestures,"Zapisz czasy gestów",()->{
-            int menuMs=HomeTileLayout.SHORT_OPTIONS[shortHold.getSelectedItemPosition()];
-            int moveMs=HomeTileLayout.DRAG_OPTIONS[dragHold.getSelectedItemPosition()];
-            if(!HomeTileLayout.validPair(menuMs,moveMs)){
-                alert("Przeciąganie musi zaczynać się co najmniej 0,20 s po progu menu.");
-                return;
-            }
-            prefs.edit().putInt(HomeTileLayout.SHORT_KEY,menuMs)
-                .putInt(HomeTileLayout.DRAG_KEY,moveMs).apply();
-            DiagnosticLog.event("HOME_TILE_GESTURE_TIMING_SAVED");
-        });
+        if("tile_gestures".equals(selected)) {
+            LinearLayout gestures=settingsPanel("Gesty kafelków","Menu po przytrzymaniu i przeciąganie.");
+            Spinner shortHold=new Spinner(this);
+            shortHold.setAdapter(themeSpinnerAdapter(java.util.Arrays.asList(
+                "0,30 s","0,45 s","0,60 s","0,80 s")));
+            int shortChoice=prefs.getInt(HomeTileLayout.SHORT_KEY,
+                HomeTileLayout.DEFAULT_SHORT_MS);
+            for(int i=0;i<HomeTileLayout.SHORT_OPTIONS.length;i++)
+                if(HomeTileLayout.SHORT_OPTIONS[i]==shortChoice)shortHold.setSelection(i);
+            gestures.addView(text("Menu po przytrzymaniu",13,true));
+            gestures.addView(shortHold,new LinearLayout.LayoutParams(-1,dp(52)));
+            Spinner dragHold=new Spinner(this);
+            dragHold.setAdapter(themeSpinnerAdapter(java.util.Arrays.asList(
+                "0,90 s","1,10 s","1,40 s","1,80 s")));
+            int dragChoice=prefs.getInt(HomeTileLayout.DRAG_KEY,
+                HomeTileLayout.DEFAULT_DRAG_MS);
+            for(int i=0;i<HomeTileLayout.DRAG_OPTIONS.length;i++)
+                if(HomeTileLayout.DRAG_OPTIONS[i]==dragChoice)dragHold.setSelection(i);
+            gestures.addView(text("Przeciąganie kafelka",13,true));
+            gestures.addView(dragHold,new LinearLayout.LayoutParams(-1,dp(52)));
+            smallButton(gestures,"Zapisz czasy gestów",()->{
+                int menuMs=HomeTileLayout.SHORT_OPTIONS[shortHold.getSelectedItemPosition()];
+                int moveMs=HomeTileLayout.DRAG_OPTIONS[dragHold.getSelectedItemPosition()];
+                if(!HomeTileLayout.validPair(menuMs,moveMs)){
+                    alert("Przeciąganie musi zaczynać się co najmniej 0,20 s po progu menu.");
+                    return;
+                }
+                prefs.edit().putInt(HomeTileLayout.SHORT_KEY,menuMs)
+                    .putInt(HomeTileLayout.DRAG_KEY,moveMs).apply();
+                DiagnosticLog.event("HOME_TILE_GESTURE_TIMING_SAVED");
+            });
         }
 
         if("notifications".equals(selected)) {
-        LinearLayout notifications=settingsAccordion("notifications","Powiadomienia",
-            "Przypomnienia i cisza nocna.",true);
-        notifications.addView(text("Przypomnienie o czasie czynności w Projektach",14,true));
-        Spinner projectWorkInterval = new Spinner(this);
-        java.util.List<String> projectWorkIntervalLabels = java.util.Arrays.asList(
-            "15 minut", "30 minut", "45 minut", "60 minut", "90 minut", "120 minut");
-        projectWorkInterval.setAdapter(themeSpinnerAdapter(projectWorkIntervalLabels));
-        int savedProjectWorkInterval = prefs.getInt("project_work_reminder_interval_minutes", 60);
-        int[] projectWorkIntervalValues = {15, 30, 45, 60, 90, 120};
-        int projectWorkIntervalChoice = 3;
-        for (int i = 0; i < projectWorkIntervalValues.length; i++)
-            if (projectWorkIntervalValues[i] == savedProjectWorkInterval)
-                projectWorkIntervalChoice = i;
-        projectWorkInterval.setSelection(projectWorkIntervalChoice);
-        notifications.addView(projectWorkInterval,
-            new LinearLayout.LayoutParams(-1, dp(52)));
-        notifications.addView(text("Domyślnie 60 minut. Przypomnienie nie zatrzymuje licznika; "
-            + "po zapisaniu ustawienie zostanie zastosowane również do aktywnych pomiarów.",12,false));
-        smallButton(notifications,"Zapisz odstęp przypomnienia czynności",()->{
-            int choice = projectWorkInterval.getSelectedItemPosition();
-            if (choice < 0 || choice >= projectWorkIntervalValues.length) return;
-            int minutes = projectWorkIntervalValues[choice];
-            prefs.edit().putInt("project_work_reminder_interval_minutes", minutes).apply();
-            ProjectWorkNotification.rescheduleActiveSessions(this);
-            DiagnosticLog.event("PROJECT_WORK_REMINDER_INTERVAL_SAVED","minutes="+minutes);
-            alert("Zapisano przypomnienie co " + minutes + " minut.");
-        });
-        settingsYesNo(notifications,"Dźwięki aplikacji",
-            FeedbackSignals.SOUNDS_ENABLED,true,null);
-        settingsYesNo(notifications,"Wibracje aplikacji",
-            FeedbackSignals.VIBRATIONS_ENABLED,true,null);
-        smallButton(notifications,"Przetestuj dźwięk i wibrację",()->{
-            FeedbackSignals.warning(this);
-            android.app.NotificationManager nm=(android.app.NotificationManager)
-                getSystemService(Context.NOTIFICATION_SERVICE);
-            boolean allowed=Build.VERSION.SDK_INT<33
-                ||checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                    ==android.content.pm.PackageManager.PERMISSION_GRANTED;
-            String state="Zgoda na powiadomienia: "+(allowed?"TAK":"BRAK")
-                +"\nPowiadomienia systemowe: "
-                +(LegacyCompat.notificationsEnabled(nm)?"WŁ.":"WYŁ.")
-                +"\n"+FeedbackSignals.diagnostics(this)
-                +"\nTryb głośności i ciszy może wyciszyć sygnał.";
-            new AlertDialog.Builder(this).setTitle("Test dźwięku i wibracji")
-                .setMessage(state)
-                .setNegativeButton("Zamknij",null)
-                .setNeutralButton("Ustawienia Androida",(dialog,which)->{
-                    Intent details=new Intent(
-                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:"+getPackageName()));
-                    startActivity(details);
-                })
-                .setPositiveButton("Poproś o zgodę",(dialog,which)->{
-                    if(Build.VERSION.SDK_INT>=33&&!allowed)
-                        requestPermissions(new String[]{
-                            android.Manifest.permission.POST_NOTIFICATIONS},7130);
-                    else alert("Zgoda jest już przyznana albo system nie wymaga jej osobno.");
-                }).show();
-        });
-        smallButton(notifications,"Włącz dokładne alarmy o godzinie",()->{
-            if(Build.VERSION.SDK_INT>=31) {
-                android.app.AlarmManager alarms=(android.app.AlarmManager)
-                    getSystemService(Context.ALARM_SERVICE);
-                if(alarms!=null && !alarms.canScheduleExactAlarms()) {
-                    getSharedPreferences("edhome_beta_prefs",MODE_PRIVATE).edit()
-                        .putBoolean("exact_alarm_settings_pending",true).apply();
-                    try {
-                        startActivity(new Intent(
-                            android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                            Uri.parse("package:"+getPackageName())));
-                    } catch(Exception error) {
+            LinearLayout notifications=settingsPanel("Przypomnienia i cisza","Włącz przypomnienia i ustaw godziny ciszy.");
+            settingsYesNo(notifications,"Przypomnienia", "reminders_enabled",false,()->{
+                boolean enabled=prefs.getBoolean("reminders_enabled",false);
+                if(enabled&&Build.VERSION.SDK_INT>=33
+                        &&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                            !=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
+                        7130);
+                ReminderReceiver.schedule(this);
+            });
+            notifications.addView(text("Cisza: "+quietHoursStart()+"–"+quietHoursEnd(),
+                14,true));
+            smallButton(notifications,"Zmień godziny ciszy",this::editQuietHours);
+            smallButton(notifications,"Przywróć 22:00–07:00",()->{
+                prefs.edit().putString("quiet_hours_start",QuietHoursRules.DEFAULT_START)
+                    .putString("quiet_hours_end",QuietHoursRules.DEFAULT_END).apply();
+                ReminderReceiver.schedule(this);
+                DeviceTimerReceiver.scheduleAll(this);
+                DiagnosticLog.event("QUIET_HOURS_RESET");
+                render();
+            });
+        }
+
+        if("signals".equals(selected)) {
+            LinearLayout notifications=settingsPanel("Dźwięk i wibracje","Sygnały EDHOME i szybki test.");
+            settingsYesNo(notifications,"Dźwięki aplikacji",
+                FeedbackSignals.SOUNDS_ENABLED,true,null);
+            settingsYesNo(notifications,"Wibracje aplikacji",
+                FeedbackSignals.VIBRATIONS_ENABLED,true,null);
+            smallButton(notifications,"Przetestuj dźwięk i wibrację",()->{
+                FeedbackSignals.warning(this);
+                android.app.NotificationManager nm=(android.app.NotificationManager)
+                    getSystemService(Context.NOTIFICATION_SERVICE);
+                boolean allowed=Build.VERSION.SDK_INT<33
+                    ||checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                        ==android.content.pm.PackageManager.PERMISSION_GRANTED;
+                String state="Zgoda na powiadomienia: "+(allowed?"TAK":"BRAK")
+                    +"\nPowiadomienia systemowe: "
+                    +(LegacyCompat.notificationsEnabled(nm)?"WŁ.":"WYŁ.")
+                    +"\n"+FeedbackSignals.diagnostics(this)
+                    +"\nTryb głośności i ciszy może wyciszyć sygnał.";
+                new AlertDialog.Builder(this).setTitle("Test dźwięku i wibracji")
+                    .setMessage(state)
+                    .setNegativeButton("Zamknij",null)
+                    .setNeutralButton("Ustawienia Androida",(dialog,which)->{
+                        Intent details=new Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:"+getPackageName()));
+                        startActivity(details);
+                    })
+                    .setPositiveButton("Poproś o zgodę",(dialog,which)->{
+                        if(Build.VERSION.SDK_INT>=33&&!allowed)
+                            requestPermissions(new String[]{
+                                android.Manifest.permission.POST_NOTIFICATIONS},7130);
+                        else alert("Zgoda jest już przyznana albo system nie wymaga jej osobno.");
+                    }).show();
+            });
+        }
+
+        if("alarm_permissions".equals(selected)) {
+            LinearLayout notifications=settingsPanel("Zgody Androida","Dokładne alarmy i ustawienia kanału powiadomień.");
+            smallButton(notifications,"Włącz dokładne alarmy o godzinie",()->{
+                if(Build.VERSION.SDK_INT>=31) {
+                    android.app.AlarmManager alarms=(android.app.AlarmManager)
+                        getSystemService(Context.ALARM_SERVICE);
+                    if(alarms!=null && !alarms.canScheduleExactAlarms()) {
                         getSharedPreferences("edhome_beta_prefs",MODE_PRIVATE).edit()
-                            .putBoolean("exact_alarm_settings_pending",false).apply();
-                        alert("Nie można otworzyć ustawień dokładnych alarmów: "
-                            +error.getMessage());
+                            .putBoolean("exact_alarm_settings_pending",true).apply();
+                        try {
+                            startActivity(new Intent(
+                                android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                Uri.parse("package:"+getPackageName())));
+                        } catch(Exception error) {
+                            getSharedPreferences("edhome_beta_prefs",MODE_PRIVATE).edit()
+                                .putBoolean("exact_alarm_settings_pending",false).apply();
+                            alert("Nie można otworzyć ustawień dokładnych alarmów: "
+                                +error.getMessage());
+                        }
+                    } else {
+                        ReminderReceiver.schedule(this);
+                        alert("Dokładne alarmy są dostępne. Zaplanowano ponownie przypomnienia.");
                     }
                 } else {
                     ReminderReceiver.schedule(this);
-                    alert("Dokładne alarmy są dostępne. Zaplanowano ponownie przypomnienia.");
+                    alert("Ten Android nie wymaga osobnego dostępu do dokładnych alarmów.");
                 }
-            } else {
-                ReminderReceiver.schedule(this);
-                alert("Ten Android nie wymaga osobnego dostępu do dokładnych alarmów.");
-            }
-        });
-        smallButton(notifications,"Ustawienia kanału przypomnień Android",()->{
-            Intent settingsIntent;
-            if(Build.VERSION.SDK_INT>=26) {
-                settingsIntent=new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())
-                    .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,"edhome-task-due-alert-v3");
-            } else {
-                settingsIntent=new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:"+getPackageName()));
-            }
-            try { startActivity(settingsIntent); }
-            catch(Exception error) { alert("Nie można otworzyć ustawień kanału: "+error.getMessage()); }
-        });
-        notifications.addView(text("Alarmy Androida używają osobnego kanału "
-            +"powiadomień z dźwiękiem i wibracją. Tryb Nie przeszkadzać "
-            +"i ustawienia systemowe mogą wyciszyć sygnał.",12,false));
-        settingsYesNo(notifications,"Przypomnienia", "reminders_enabled",false,()->{
-            boolean enabled=prefs.getBoolean("reminders_enabled",false);
-            if(enabled&&Build.VERSION.SDK_INT>=33
-                    &&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                        !=android.content.pm.PackageManager.PERMISSION_GRANTED)
-                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
-                    7130);
-            ReminderReceiver.schedule(this);
-        });
-        notifications.addView(text("Cisza: "+quietHoursStart()+"–"+quietHoursEnd(),
-            14,true));
-        smallButton(notifications,"Zmień godziny ciszy",this::editQuietHours);
-        smallButton(notifications,"Przywróć 22:00–07:00",()->{
-            prefs.edit().putString("quiet_hours_start",QuietHoursRules.DEFAULT_START)
-                .putString("quiet_hours_end",QuietHoursRules.DEFAULT_END).apply();
-            ReminderReceiver.schedule(this);
-            DeviceTimerReceiver.scheduleAll(this);
-            DiagnosticLog.event("QUIET_HOURS_RESET");
-            render();
-        });
+            });
+            smallButton(notifications,"Ustawienia kanału przypomnień Android",()->{
+                Intent settingsIntent;
+                if(Build.VERSION.SDK_INT>=26) {
+                    settingsIntent=new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())
+                        .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,"edhome-task-due-alert-v3");
+                } else {
+                    settingsIntent=new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:"+getPackageName()));
+                }
+                try { startActivity(settingsIntent); }
+                catch(Exception error) { alert("Nie można otworzyć ustawień kanału: "+error.getMessage()); }
+            });
+            notifications.addView(text("Alarmy Androida używają osobnego kanału "
+                +"powiadomień z dźwiękiem i wibracją. Tryb Nie przeszkadzać "
+                +"i ustawienia systemowe mogą wyciszyć sygnał.",12,false));
         }
 
-        if("connection".equals(selected)) {
-        if(BetaUpdater.isBeta()){
-            LinearLayout suplaSettings=settingsAccordion("supla","SUPLA Cloud",
-                "Połączenie z chmurą SUPLA i odczyt urządzeń/kanałów.",false);
+        if("project_work".equals(selected)) {
+            LinearLayout notifications=settingsPanel("Licznik Projektów","Przypomnienie o trwającym pomiarze pracy.");
+            notifications.addView(text("Przypomnienie o czasie czynności w Projektach",14,true));
+            Spinner projectWorkInterval = new Spinner(this);
+            java.util.List<String> projectWorkIntervalLabels = java.util.Arrays.asList(
+                "15 minut", "30 minut", "45 minut", "60 minut", "90 minut", "120 minut");
+            projectWorkInterval.setAdapter(themeSpinnerAdapter(projectWorkIntervalLabels));
+            int savedProjectWorkInterval = prefs.getInt("project_work_reminder_interval_minutes", 60);
+            int[] projectWorkIntervalValues = {15, 30, 45, 60, 90, 120};
+            int projectWorkIntervalChoice = 3;
+            for (int i = 0; i < projectWorkIntervalValues.length; i++)
+                if (projectWorkIntervalValues[i] == savedProjectWorkInterval)
+                    projectWorkIntervalChoice = i;
+            projectWorkInterval.setSelection(projectWorkIntervalChoice);
+            notifications.addView(projectWorkInterval,
+                new LinearLayout.LayoutParams(-1, dp(52)));
+            notifications.addView(text("Domyślnie 60 minut. Przypomnienie nie zatrzymuje licznika; "
+                + "po zapisaniu ustawienie zostanie zastosowane również do aktywnych pomiarów.",12,false));
+            smallButton(notifications,"Zapisz odstęp przypomnienia czynności",()->{
+                int choice = projectWorkInterval.getSelectedItemPosition();
+                if (choice < 0 || choice >= projectWorkIntervalValues.length) return;
+                int minutes = projectWorkIntervalValues[choice];
+                prefs.edit().putInt("project_work_reminder_interval_minutes", minutes).apply();
+                ProjectWorkNotification.rescheduleActiveSessions(this);
+                DiagnosticLog.event("PROJECT_WORK_REMINDER_INTERVAL_SAVED","minutes="+minutes);
+                alert("Zapisano przypomnienie co " + minutes + " minut.");
+            });
+        }
+
+        if(BetaUpdater.isBeta()&&"supla".equals(selected)) {
+            LinearLayout suplaSettings=settingsPanel("SUPLA","Połączenie z SUPLA i odczyt urządzeń.");
             boolean suplaToken=SuplaSecretStore.hasToken(this);
             String suplaUrl=prefs.getString("supla_cloud_url","");
             int suplaChannels=SuplaCacheStore.channelCount(this);
@@ -25267,10 +25316,8 @@ public final class MainActivity extends Activity {
                 12,false));
         }
 
-        if(BetaUpdater.isBeta()){
-            LinearLayout desktop=settingsAccordion("desktop","Desktop / Wi‑Fi",
-                "Połączenie telefonu z EDHOME Desktop przez QR i lokalną sieć.",
-                !DesktopHubSync.paired(this));
+        if(BetaUpdater.isBeta()&&"desktop".equals(selected)) {
+            LinearLayout desktop=settingsPanel("Komputer i Wi-Fi","Parowanie i synchronizacja przez sieć lokalną.");
             smallButton(desktop,"🖥 Otwórz połączenie z komputerem",
                 this::showDesktopConnectionStatus);
             desktop.addView(text(DesktopHubSync.status(this),13,false));
@@ -25350,42 +25397,42 @@ public final class MainActivity extends Activity {
                 12,false));
         }
 
-        LinearLayout data=settingsAccordion("data","Dane i diagnostyka",
-            "Kopie danych, logi i narzędzia serwisowe.",false);
-        smallButton(data,"Kopia danych / przenoszenie",()->go("backup"));
-        if(DiagnosticLog.enabled()){
-            smallButton(data,"Kopiuj logi diagnostyczne",
-                this::copyDiagnosticLogsFromSettings);
-            smallButton(data,"Kopiuj diagnostykę połączenia Desktop",()->{
-                new Thread(()->{
-                    final String report=DesktopHubSync.diagnostics(this);
-                    runOnLiveUi(()->{
-                        ClipboardManager clipboard=(ClipboardManager)
-                            getSystemService(Context.CLIPBOARD_SERVICE);
-                        if(clipboard!=null) {
-                            clipboard.setPrimaryClip(ClipData.newPlainText(
-                                "EDHOME diagnostyka Desktop Hub",report));
-                            DiagnosticLog.event("HUB_DIAGNOSTICS_COPIED");
-                            alert("Skopiowano diagnostykę połączenia Desktop. "
-                                +"Wklej ją do czatu.");
-                        } else alert("Schowek jest niedostępny.");
-                    });
-                },"edhome-hub-diagnostics").start();
-            });
-            smallButton(data,"Pobierz pełne logi Android (.txt)",
-                this::exportDiagnosticLogsToFile);
-            smallButton(data,"Prześlij logi Android do Desktopu (LAN)",()->
-                DesktopHubSync.sendDiagnosticsNow(this,
-                    message->runOnLiveUi(()->alert(message)),
-                    error->runOnLiveUi(()->alert(error))));
-            smallButton(data,"Otwórz pełną diagnostykę BETA",
-                ()->go("diagnostics"));
+        if("data".equals(selected)) {
+            LinearLayout data=settingsPanel("Kopie i diagnostyka","Kopia danych, logi i informacje serwisowe.");
+            smallButton(data,"Kopia danych / przenoszenie",()->go("backup"));
+            if(DiagnosticLog.enabled()){
+                smallButton(data,"Kopiuj logi diagnostyczne",
+                    this::copyDiagnosticLogsFromSettings);
+                smallButton(data,"Kopiuj diagnostykę połączenia Desktop",()->{
+                    new Thread(()->{
+                        final String report=DesktopHubSync.diagnostics(this);
+                        runOnLiveUi(()->{
+                            ClipboardManager clipboard=(ClipboardManager)
+                                getSystemService(Context.CLIPBOARD_SERVICE);
+                            if(clipboard!=null) {
+                                clipboard.setPrimaryClip(ClipData.newPlainText(
+                                    "EDHOME diagnostyka Desktop Hub",report));
+                                DiagnosticLog.event("HUB_DIAGNOSTICS_COPIED");
+                                alert("Skopiowano diagnostykę połączenia Desktop. "
+                                    +"Wklej ją do czatu.");
+                            } else alert("Schowek jest niedostępny.");
+                        });
+                    },"edhome-hub-diagnostics").start();
+                });
+                smallButton(data,"Pobierz pełne logi Android (.txt)",
+                    this::exportDiagnosticLogsToFile);
+                smallButton(data,"Prześlij logi Android do Desktopu (LAN)",()->
+                    DesktopHubSync.sendDiagnosticsNow(this,
+                        message->runOnLiveUi(()->alert(message)),
+                        error->runOnLiveUi(()->alert(error))));
+                smallButton(data,"Otwórz pełną diagnostykę BETA",
+                    ()->go("diagnostics"));
+            }
+            data.addView(text("Dane pozostają lokalne. Ustawienia widoczności "
+                +"nie usuwają obiektów ani ich powiązań.",12,false));
         }
-        data.addView(text("Dane pozostają lokalne. Ustawienia widoczności "
-            +"nie usuwają obiektów ani ich powiązań.",12,false));
-        }
-    }
 
+    }
 
     /** Podgląd różnic nie zapisuje nic na Telefonie ani na PC. */
     private void showDesktopSyncComparison() {
@@ -25955,9 +26002,8 @@ public final class MainActivity extends Activity {
                 +"cichym nadpisaniem w czasie ponownego łączenia.");
             if(DesktopHubSync.paired(this)) {
                 button("Konflikt z PC • przejdź do ustawień",()->{
-                    screen="settings";
-                    render();
-                    alert("Rozwiń Desktop / Wi-Fi, wybierz Porównaj dane "
+                    openDesktopSettingsPane();
+                    alert("Wybierz Porównaj dane "
                         +"Telefon ↔ Desktop i sprawdź różnice przed decyzją. "
                         +"Zachowaj niezależne kopie obu urządzeń.");
                 });

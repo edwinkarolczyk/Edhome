@@ -10,16 +10,17 @@ gradle=Path("app/build.gradle").read_text(encoding="utf-8")
 settings=main.split("private void settings() {",1)[1].split("private void backup() {",1)[0]
 card=main.split("private LinearLayout card() {",1)[1].split("private Button button(",1)[0]
 assert "body.addView(box, params);" in card, "card() must attach its own view"
-assert 'private LinearLayout settingsAccordion(' in main
-assert 'private LinearLayout settingsNestedAccordion(' in main
-assert 'settingsAccordion("nfc","NFC"' in settings
-assert 'settingsAccordion("storage","Magazyn"' in settings
-assert 'settingsAccordion("scanner","Skaner QR / produkty"' in settings
-assert 'settingsAccordion("appearance","Wygląd i kafelki"' in settings
-assert 'settingsAccordion("notifications","Powiadomienia"' in settings
-assert 'settingsAccordion("data","Dane i diagnostyka"' in settings
-assert 'content.setVisibility(open?View.VISIBLE:View.GONE);' in main
-assert 'prefs.edit().putBoolean("settings_open_"+key,nowOpen).apply();' in main
+assert 'private LinearLayout settingsPanel(' in main
+assert 'private void settingsOverview(' in main
+for title in ("NFC","Widoczność w Magazynie","Skaner QR / produkty","Motyw aplikacji",
+              "Przypomnienia i cisza","Kopie i diagnostyka"):
+    assert f'settingsPanel("{title}"' in settings
+panel=main.split("private LinearLayout settingsPanel(",1)[1].split("private void settingsLink(",1)[0]
+assert 'LinearLayout panel=card();' in panel and 'body.addView(panel' not in panel
+switch=main.split("private void settingsYesNo(",1)[1].split("private void settingsStorageAction(",1)[0]
+assert 'android.widget.Switch choice=new android.widget.Switch(this);' in switch
+assert switch.index('choice.setChecked(prefs.')<switch.index('choice.setOnCheckedChangeListener')
+assert 'prefs.edit().putBoolean(prefKey,checked).apply();' in switch
 assert 'java.util.Arrays.asList(UiSkin.THEMES)' in settings
 assert 'themeChoice.setSelection(Math.max(0,currentTheme));' in settings
 assert 'prefs.edit().putString("theme",selectedTheme).apply();' in settings

@@ -78,7 +78,7 @@ settings=main.split("private void settings() {",1)[1].split("private void backup
 assert 'java.util.Arrays.asList(UiSkin.THEMES)' in settings
 assert 'themeChoice.setSelection(Math.max(0,currentTheme));' in settings
 assert 'smallButton(appearance,"Zastosuj motyw"' in settings
-assert 'settingsAccordion("appearance","Wygląd i kafelki"' in settings
+assert 'settingsPanel("Motyw aplikacji"' in settings
 assert 'for (int i = 0; i < UiSkin.THEMES.length; i++)' not in settings
 # Ustawienia: zawsze widoczne 6 przełączników w dwóch rzędach;
 # widoczna jest tylko aktywna grupa, bez długiej listy dziesięciu sekcji.
@@ -92,11 +92,21 @@ assert '"NFC i skan","Alarmy","Połączenia"' in main
 assert 'settings_selected_tab' in main
 assert 'screenScrollY.put("settings",0);' in main
 assert 'prefs.edit().putString("settings_selected_tab",tab).apply();' in main
-for group in ("general","appearance","storage","scan","notifications","connection"):
-    assert f'if("{group}".equals(selected))' in settings
-for category in ("general", "users", "appearance", "storage", "nfc", "scanner",
-                 "notifications", "desktop", "supla", "data"):
-    assert f'settingsAccordion("{category}"' in settings
+overview=main.split("private void settingsOverview(",1)[1].split("private void settingsYesNo(",1)[0]
+for tab in ("appearance","storage","scan","notifications","connection"):
+    assert f'case "{tab}":' in overview
+for pane in ("general","users","appearance","home_layout","tile_art","tile_gestures",
+             "storage","thing_actions","box_actions","place_actions",
+             "nfc","nfc_types","scanner","notifications","signals","alarm_permissions",
+             "project_work","desktop","supla","data"):
+    assert overview.count(f'settingsChoice("{pane}",')==1
+    assert settings.count(f'"{pane}".equals(selected)')==1
+assert "if(selected.isEmpty()) {\n            settingsOverview(settingsSelectedTab());" in settings
+assert 'if("settings".equals(screen)&&!settingsPane.isEmpty())' in main
+assert 'settingsPane=state.settingsPane;' in main
+assert 'this::openDesktopSettingsPane' in main
+assert "||\"settings\".equals(screen))" in main
+assert 'settingsLink("Aktualizacje",BuildConfig.VERSION_NAME,()->go("updates"));' in overview
 assert 'settingsYesNo(notifications,"Przypomnienia"' in settings
 assert 'settingsYesNo(nfc,"Nasłuch NFC poza aktywną operacją"' in settings
 assert 'smallButton(data,"Kopia danych / przenoszenie"' in settings

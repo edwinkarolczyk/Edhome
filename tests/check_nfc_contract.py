@@ -57,7 +57,7 @@ assert 'if ("scanner".equals(destination)) armScannerNfc();' in main
 assert 'scannerNfcArmed=false;' in main
 assert 'refreshNfcReaderMode();' in main
 assert 'disableNfcReaderMode();\n        if(!enableNfcReaderMode())' in main
-assert 'settingsAccordion("nfc","NFC"' in main
+assert 'settingsPanel("NFC"' in main
 assert 'settingsYesNo(nfc,"Nasłuch NFC poza aktywną operacją"' in main
 assert 'SCAN_DEFAULT_NFC = "scan_default_nfc_global"' in main
 assert 'settingsNfcAction(nfc,"Domyślne działanie po skanie NFC"' in main
