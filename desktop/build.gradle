@@ -2,7 +2,7 @@ plugins {
     id 'application'
 }
 
-version = '0.7.0.150'
+version = '0.7.0.151'
 
 java {
     toolchain {

@@ -716,6 +716,7 @@ public final class MainActivity extends Activity {
         new java.util.ArrayDeque<>();
 
     private long selectedProjectId;
+    private final java.util.Set<Long> expandedProjectBudgets=new java.util.HashSet<>();
     private long pendingProjectTaskFocusId;
     private View pendingProjectTaskFocusView;
     private long pendingTaskFocusId;
@@ -5666,12 +5667,14 @@ public final class MainActivity extends Activity {
 
         ProjectStore.Stats stats=ProjectStore.stats(
             db.getReadableDatabase(),project.id);
-        String budgetNote="Szacunek po zakupach nie obejmuje przyszłej robocizny.";
         LinearLayout budgetCard=card();
-        budgetCard.addView(text("Budżet i koszty",18,true));
-        TextView budgetDetails=text("Przeliczam koszty projektu…",14,false);
-        budgetCard.addView(budgetDetails);
-        budgetCard.addView(text(budgetNote,12,false));
+        ProjectBudgetCard budgetView=new ProjectBudgetCard(this,ink,subdued,
+            skin.light?0xFFE0E7ED:0xFF414B57,projectTimeGreen(),projectTimeYellow(),projectTimeRed(),
+            expandedProjectBudgets.contains(project.id),expanded->{
+                if(expanded)expandedProjectBudgets.add(project.id);
+                else expandedProjectBudgets.remove(project.id);
+            });
+        budgetCard.addView(budgetView);
         LinearLayout summary=card();
         summary.addView(text("Postęp: "+stats.progressPct()+"%",22,true));
         android.widget.ProgressBar progress=new android.widget.ProgressBar(
@@ -5683,17 +5686,14 @@ public final class MainActivity extends Activity {
             +" • zaliczono z planu: "+projectTimeText(stats.doneMinutes)
             +" / "+projectTimeText(stats.totalMinutes),14,false));
         addProjectTimeProgress(summary,stats);
+        long[] lastBudgetLabor={Long.MIN_VALUE};
         bindProjectLaborSummary(summary,project.id,labor->{
-            if(labor<0) {
-                budgetDetails.setText("Nie udało się przeliczyć budżetu projektu.");
-                return;
-            }
-            com.edhome.shared.ProjectBudgetSummary budget=new com.edhome.shared.ProjectBudgetSummary(
-                project.budgetGrosz,stats.spentCostGrosz,labor,stats.plannedPurchasesGrosz);
-            budgetDetails.setText(String.join("\n",java.util.Arrays.stream(
-                budget.lines(MoneyRules::format)).filter(line->!line.isEmpty()).toArray(String[]::new)));
-            budgetDetails.setTextColor(budget.remainingWithPurchases!=null
-                &&budget.remainingWithPurchases<0L?projectTimeRed():ink);
+            if(lastBudgetLabor[0]==labor)return;
+            com.edhome.shared.ProjectBudgetSummary result=labor<0?null:
+                new com.edhome.shared.ProjectBudgetSummary(
+                    project.budgetGrosz,stats.spentCostGrosz,labor,stats.plannedPurchasesGrosz);
+            budgetView.setBudget(result);
+            lastBudgetLabor[0]=labor;
         });
         summary.addView(text("Pozostało wg planu: "+projectTimeText(stats.remainingMinutes())
             +(stats.overdueTasks>0?" • zaległe: "+stats.overdueTasks:""),14,false));

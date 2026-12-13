@@ -1,3 +1,9 @@
+## 2026-12-13 — Kompaktowy budżet projektu (Android Beta 0.8.1.181 / Desktop Beta 0.7.0.151)
+
+- Kafel pokazuje koszt dotąd, pozostały limit i planowane zakupy. Zielona część paska to koszt dotąd, żółta to planowane zakupy w ramach limitu. Kwota niedoboru jest wyróżniona na czerwono.
+- Rozbicie na materiały i robociznę jest zwinięte domyślnie. Otwarty stan zachowuje się po odświeżeniu widoku w tej sesji. Bez limitu lub przy limicie 0 zł zostają kwoty, bez nieczytelnej skali.
+- Reguły liczenia i istniejące dane pozostają bez zmian. Stable bez zmian.
+
 ## 2026-12-13 — Budżet projektu (Android Beta 0.8.1.180 / Desktop Beta 0.7.0.150)
 
 - Góra szczegółów projektu pokazuje ustawiony limit, kupione/zapłacone materiały, wycenę aktualnej robocizny, zakupy planowane oraz ile zostaje lub brakuje do limitu teraz i po planowanych zakupach.

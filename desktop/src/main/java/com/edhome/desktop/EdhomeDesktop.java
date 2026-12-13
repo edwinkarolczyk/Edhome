@@ -69,7 +69,7 @@ import java.util.zip.ZipInputStream;
 public final class EdhomeDesktop extends JFrame {
     private static final int PORT = 45823;
     private static final int PAIR_PORT = 45824;
-    private static final String DESKTOP_VERSION = "0.7.0.150";
+    private static final String DESKTOP_VERSION = "0.7.0.151";
     private static final String ANDROID_COMPAT_VERSION = "0.8.0.44";
     private static final int HUB_FIREWALL_RULE_VERSION = 2;
     private static final Color APP_BG = new Color(16, 20, 27);
@@ -123,6 +123,7 @@ public final class EdhomeDesktop extends JFrame {
     private String hubLastAndroidVersion = "";
     private String current = "Pulpit";
     private long desktopProjectId;
+    private final java.util.Set<Long> expandedProjectBudgets=new java.util.HashSet<>();
     private long expandedDesktopProjectTaskId;
     private QrPairingSession qrPairingSession;
     private TrayIcon trayIcon;
@@ -1471,18 +1472,16 @@ public final class EdhomeDesktop extends JFrame {
         laborCost.setForeground(APP_ACCENT);
         laborCost.setFont(laborCost.getFont().deriveFont(Font.BOLD,13f));
         head.add(laborCost,BorderLayout.SOUTH);
-        JLabel budgetDetails=new JLabel();
-        budgetDetails.setFont(budgetDetails.getFont().deriveFont(14f));
-        budgetDetails.setForeground(APP_TEXT);
-        JPanel budgetCard=new RoundedPanel(APP_SURFACE,18);
-        budgetCard.setLayout(new BorderLayout());
-        budgetCard.setBorder(new EmptyBorder(10,14,10,14));
-        budgetCard.add(budgetDetails,BorderLayout.CENTER);
+        DesktopProjectBudgetCard budgetCard=new DesktopProjectBudgetCard(APP_SURFACE,APP_TEXT,
+            APP_MUTED,expandedProjectBudgets.contains(projectId),expanded->{
+                if(expanded)expandedProjectBudgets.add(projectId);
+                else expandedProjectBudgets.remove(projectId);
+            },cents->money(Long.toString(cents)));
         long[][] expenses={desktopProjectExpenseTotals(projectId)};
-        long[] lastLabor={-1L};
-        Runnable paintBudget=()->refreshDesktopProjectBudget(budgetDetails,budget,expenses[0],lastLabor[0]);
+        long[] lastLabor={Long.MIN_VALUE};
+        Runnable paintBudget=()->refreshDesktopProjectBudget(budgetCard,budget,expenses[0],lastLabor[0]);
         bindDesktopLaborCost(laborCost,projectId,0L,amount->{
-            if(lastLabor[0]!=amount||budgetDetails.getText()==null||budgetDetails.getText().isEmpty()) {
+            if(lastLabor[0]!=amount) {
                 lastLabor[0]=amount;
                 paintBudget.run();
             }
@@ -1874,25 +1873,14 @@ public final class EdhomeDesktop extends JFrame {
         return new long[]{allCosts,spent,plannedOnly};
     }
 
-    private void refreshDesktopProjectBudget(JLabel label,String budgetValue,long[] expenses,long labor) {
+    private void refreshDesktopProjectBudget(DesktopProjectBudgetCard card,String budgetValue,
+            long[] expenses,long labor) {
         try {
-            if(labor<0)throw new IllegalArgumentException();
             Long limit=budgetValue.isBlank()?null:Long.valueOf(budgetValue);
-            com.edhome.shared.ProjectBudgetSummary budget=new com.edhome.shared.ProjectBudgetSummary(
-                limit,expenses[1],labor,expenses[2]);
-            StringBuilder output=new StringBuilder("<html><b>Budżet i koszty</b>");
-            for(String line:budget.lines(cents->money(Long.toString(cents)))) {
-                if(line.isEmpty())continue;
-                output.append("<br>");
-                boolean warning=line.startsWith("Przekroczono")||line.startsWith("Po zakupach zabraknie");
-                if(warning)output.append("<font color='#ff9191'><b>");
-                output.append(html(line));
-                if(warning)output.append("</b></font>");
-            }
-            output.append("<br><small>Szacunek po zakupach nie obejmuje przyszłej robocizny.</small></html>");
-            label.setText(output.toString());
+            card.setBudget(labor<0?null:new com.edhome.shared.ProjectBudgetSummary(
+                limit,expenses[1],labor,expenses[2]));
         }catch(RuntimeException invalid) {
-            label.setText("Nie udało się przeliczyć budżetu projektu.");
+            card.setBudget(null);
         }
     }
 

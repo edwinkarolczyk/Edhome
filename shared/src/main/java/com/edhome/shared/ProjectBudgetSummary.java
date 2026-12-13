@@ -19,19 +19,41 @@ public final class ProjectBudgetSummary {
         remainingWithPurchases = budget == null ? null : budget - withPlannedPurchases;
     }
 
-    /** All arithmetic is shared; clients supply their own currency formatter. */
-    public String[] lines(java.util.function.LongFunction<String> money) {
-        return new String[] {
-            budget == null ? "Budżet projektu: nie ustawiono" : "Budżet projektu: " + money.apply(budget),
-            "Koszt dotąd: " + money.apply(currentTotal),
-            "Materiały kupione / zapłacone: " + money.apply(materials),
-            "Robocizna z licznika: " + money.apply(labor),
-            "Zakupy planowane: " + money.apply(plannedPurchases),
-            balance(remainingNow, "Zostało w budżecie: ", "Przekroczono budżet o: ", money),
-            "Po planowanych zakupach: " + money.apply(withPlannedPurchases),
-            balance(remainingWithPurchases, "Po zakupach zostanie: ", "Po zakupach zabraknie: ", money)
-        };
+    public boolean hasBar() { return budget != null && budget > 0L; }
+    public double usedFraction() { return fraction(currentTotal); }
+    public double withPurchasesFraction() { return fraction(withPlannedPurchases); }
+
+    private double fraction(long amount) {
+        return !hasBar() ? 0.0 : Math.min(1.0, amount / (double)budget);
     }
+
+    public String limitLine(java.util.function.LongFunction<String> money) {
+        return budget == null ? "Budżet · Nie ustawiono limitu" : "Budżet · " + money.apply(budget);
+    }
+
+    public String currentLine(java.util.function.LongFunction<String> money) {
+        return "Koszt dotąd: " + money.apply(currentTotal);
+    }
+
+    public String currentBalanceLine(java.util.function.LongFunction<String> money) {
+        return balance(remainingNow, "Zostało: ", "Przekroczono o: ", money);
+    }
+
+    public String plannedBalanceLine(java.util.function.LongFunction<String> money) {
+        return balance(remainingWithPurchases, "Po zakupach zostanie: ", "Po zakupach zabraknie: ", money);
+    }
+
+    public String plannedLine(java.util.function.LongFunction<String> money) {
+        return "Zakupy planowane: " + money.apply(plannedPurchases);
+    }
+
+    public String breakdown(java.util.function.LongFunction<String> money) {
+        return "Materiały kupione / zapłacone: " + money.apply(materials) + "\n"
+            + "Robocizna z licznika: " + money.apply(labor) + "\n"
+            + "Razem po planowanych zakupach: " + money.apply(withPlannedPurchases);
+    }
+
+    public static final String FORECAST_NOTE = "Szacunek nie obejmuje przyszłej robocizny.";
 
     private static String balance(Long value, String positive, String negative,
             java.util.function.LongFunction<String> money) {
