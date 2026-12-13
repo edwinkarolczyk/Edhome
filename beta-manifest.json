@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 377,
-  "versionName": "0.8.1.184",
-  "changelog": "EDHOME Beta 0.8.1.184 — **Import planu (CSV)**: wybór pliku, wklejenie tekstu albo skopiowanie wzoru. Tekst z czatu i plik prowadzą do tego samego podglądu **Czynności / Zakupy**; nic nie jest zapisywane przed zatwierdzeniem. Czytelniejszy komunikat po wybraniu arkusza XLSX, zdjęcia, PDF lub pliku przekraczającego limit. Limit 256 KB i 200 pozycji pozostaje. Zmiana na Androidzie, Windows i Stable bez zmian. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.184/edhome-beta.apk",
-  "sha256": "3f12134bde2b08b9ac9fcf99fd4c6ddf12c25dde8ec40b4f007fccdacba7ae24"
+  "versionCode": 378,
+  "versionName": "0.8.1.185",
+  "changelog": "EDHOME Beta 0.8.1.185 — W motywie Grafitowy · Mięta w zakładce Koszty krótsze karty pokazują nazwę, status, cenę jednostkową i sumę. Ilość zmienia się przyciskami − / + lub po stuknięciu wartości. Status, notatka i usuwanie z potwierdzeniem pod ⋯. Na dole zakładki Koszty jest „Dodaj koszt” i nadal „Import CSV”. Bez zmian w obliczeniach, bazie danych, widoku klasycznym, Windows i Stable. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.185/edhome-beta.apk",
+  "sha256": "884288265b48457346d1da3a5929a97ac9ba8d8389ab3d01fd9f4ec650a8272d"
 }
