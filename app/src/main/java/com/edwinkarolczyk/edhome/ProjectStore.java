@@ -65,16 +65,18 @@ final class ProjectStore {
         final int doneMinutes;
         final long plannedCostGrosz;
         final long spentCostGrosz;
+        final long plannedPurchasesGrosz;
         final int workedMinutes;
         final boolean activeWork;
         Stats(int tasks,int doneTasks,int overdueTasks,int totalMinutes,
-                int doneMinutes,long plannedCostGrosz,long spentCostGrosz,
+                int doneMinutes,long plannedCostGrosz,long spentCostGrosz,long plannedPurchasesGrosz,
                 int workedMinutes,boolean activeWork) {
             this.tasks=tasks; this.doneTasks=doneTasks;
             this.overdueTasks=overdueTasks; this.totalMinutes=totalMinutes;
             this.doneMinutes=doneMinutes;
             this.plannedCostGrosz=plannedCostGrosz;
             this.spentCostGrosz=spentCostGrosz;
+            this.plannedPurchasesGrosz=plannedPurchasesGrosz;
             this.workedMinutes=workedMinutes;
             this.activeWork=activeWork;
         }
@@ -511,7 +513,7 @@ final class ProjectStore {
 
     static Stats stats(SQLiteDatabase db,long projectId) {
         Set<Long> ids=descendantIds(db,projectId);
-        if(ids.isEmpty())return new Stats(0,0,0,0,0,0,0,0,false);
+        if(ids.isEmpty())return new Stats(0,0,0,0,0,0,0,0,0,false);
         String in=inClause(ids);String[] a=args(ids);
         HashMap<Long,Integer> worked=new HashMap<>();
         boolean activeWork=false;
@@ -555,7 +557,7 @@ final class ProjectStore {
                 }
             }
         }
-        long planned=0,spent=0;
+        long planned=0,spent=0,plannedOnly=0;
         try(Cursor c=db.rawQuery(
                 "SELECT qty_milli,unit_price_grosz,status FROM project_costs "
                     +"WHERE project_id IN ("+in+")",a)) {
@@ -567,9 +569,11 @@ final class ProjectStore {
                 planned=Math.addExact(planned,value);
                 if("bought".equals(c.getString(2))||"paid".equals(c.getString(2)))
                     spent=Math.addExact(spent,value);
+                else if("planned".equals(c.getString(2)))
+                    plannedOnly=Math.addExact(plannedOnly,value);
             }
         }
-        return new Stats(tasks,done,overdue,totalMinutes,doneMinutes,planned,spent,
+        return new Stats(tasks,done,overdue,totalMinutes,doneMinutes,planned,spent,plannedOnly,
             workedMinutes,activeWork);
     }
 

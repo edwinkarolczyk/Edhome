@@ -439,7 +439,7 @@ assert 'new LinearLayout.LayoutParams(-1,dp(42))' in main
 assert "private JPanel desktopProjectCostPanel(" in desktop
 assert "private void setDesktopProjectCostQty(" in desktop
 assert "private void addDesktopProjectCost(" in desktop
-assert "list.add(desktopProjectCostPanel(projectId));" in desktop
+assert "list.add(desktopProjectCostPanel(projectId,refreshBudgetExpenses));" in desktop
 assert "mutableTable(\"project_costs\").add(row);" in desktop
 assert 'cost.addProperty("qty_milli",desired);' in desktop
 assert "markDirty();" in desktop

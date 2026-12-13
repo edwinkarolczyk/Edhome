@@ -2,7 +2,7 @@ plugins {
     id 'application'
 }
 
-version = '0.7.0.149'
+version = '0.7.0.150'
 
 java {
     toolchain {
@@ -13,6 +13,8 @@ java {
 application {
     mainClass = 'com.edhome.desktop.EdhomeDesktop'
 }
+
+sourceSets.main.java.srcDir rootProject.file('shared/src/main/java')
 
 dependencies {
     implementation 'com.google.code.gson:gson:2.11.0'

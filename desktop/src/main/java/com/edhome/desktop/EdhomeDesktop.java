@@ -69,7 +69,7 @@ import java.util.zip.ZipInputStream;
 public final class EdhomeDesktop extends JFrame {
     private static final int PORT = 45823;
     private static final int PAIR_PORT = 45824;
-    private static final String DESKTOP_VERSION = "0.7.0.149";
+    private static final String DESKTOP_VERSION = "0.7.0.150";
     private static final String ANDROID_COMPAT_VERSION = "0.8.0.44";
     private static final int HUB_FIREWALL_RULE_VERSION = 2;
     private static final Color APP_BG = new Color(16, 20, 27);
@@ -1464,7 +1464,6 @@ public final class EdhomeDesktop extends JFrame {
             + " • Zarejestrowano: <b>" + formatMinutes(registered) + "</b>"
             + " • Pozostało wg planu: <b>" + formatMinutes(remaining) + "</b>"
             + (due.isBlank() ? "" : " • Termin: <b>" + html(due) + "</b>")
-            + (budget.isBlank() ? "" : " • Budżet: <b>" + html(money(budget)) + "</b>")
             + "</html>");
         meta.setForeground(APP_MUTED);
         head.add(meta,BorderLayout.CENTER);
@@ -1472,7 +1471,26 @@ public final class EdhomeDesktop extends JFrame {
         laborCost.setForeground(APP_ACCENT);
         laborCost.setFont(laborCost.getFont().deriveFont(Font.BOLD,13f));
         head.add(laborCost,BorderLayout.SOUTH);
-        bindDesktopLaborCost(laborCost,projectId,0L);
+        JLabel budgetDetails=new JLabel();
+        budgetDetails.setFont(budgetDetails.getFont().deriveFont(14f));
+        budgetDetails.setForeground(APP_TEXT);
+        JPanel budgetCard=new RoundedPanel(APP_SURFACE,18);
+        budgetCard.setLayout(new BorderLayout());
+        budgetCard.setBorder(new EmptyBorder(10,14,10,14));
+        budgetCard.add(budgetDetails,BorderLayout.CENTER);
+        long[][] expenses={desktopProjectExpenseTotals(projectId)};
+        long[] lastLabor={-1L};
+        Runnable paintBudget=()->refreshDesktopProjectBudget(budgetDetails,budget,expenses[0],lastLabor[0]);
+        bindDesktopLaborCost(laborCost,projectId,0L,amount->{
+            if(lastLabor[0]!=amount||budgetDetails.getText()==null||budgetDetails.getText().isEmpty()) {
+                lastLabor[0]=amount;
+                paintBudget.run();
+            }
+        });
+        Runnable refreshBudgetExpenses=()->{
+            expenses[0]=desktopProjectExpenseTotals(projectId);
+            paintBudget.run();
+        };
 
         java.util.List<JsonObject> selectedTasks = new ArrayList<>();
         java.util.List<JCheckBox> selectors = new ArrayList<>();
@@ -1491,7 +1509,11 @@ public final class EdhomeDesktop extends JFrame {
 
         JPanel north = new JPanel(new BorderLayout(0,8));
         north.setBackground(APP_BG);
-        north.add(head,BorderLayout.NORTH);
+        JPanel heading=new JPanel(new BorderLayout(0,8));
+        heading.setOpaque(false);
+        heading.add(head,BorderLayout.NORTH);
+        heading.add(budgetCard,BorderLayout.CENTER);
+        north.add(heading,BorderLayout.NORTH);
         JPanel searchPanel=new JPanel();
         searchPanel.setOpaque(false);
         searchPanel.setLayout(new BoxLayout(searchPanel,BoxLayout.Y_AXIS));
@@ -1569,7 +1591,7 @@ public final class EdhomeDesktop extends JFrame {
 
         // Koszty i zakupy pozostają częścią tego samego projektu i przewijanej listy.
         list.add(Box.createVerticalStrut(12));
-        list.add(desktopProjectCostPanel(projectId));
+        list.add(desktopProjectCostPanel(projectId,refreshBudgetExpenses));
 
         projectSearch.getDocument().addDocumentListener(new javax.swing.event.DocumentListener(){
             private void update(){
@@ -1834,7 +1856,7 @@ public final class EdhomeDesktop extends JFrame {
                 java.math.RoundingMode.HALF_UP).longValueExact();
     }
 
-    private void refreshDesktopProjectCosts(JLabel summary,long projectId) {
+    private long[] desktopProjectExpenseTotals(long projectId) {
         long allCosts=0L,spent=0L,plannedOnly=0L;
         for(JsonElement element:table("project_costs")) {
             if(!element.isJsonObject())continue;
@@ -1849,6 +1871,34 @@ public final class EdhomeDesktop extends JFrame {
             else if("planned".equals(status))
                 plannedOnly=Math.addExact(plannedOnly,amount);
         }
+        return new long[]{allCosts,spent,plannedOnly};
+    }
+
+    private void refreshDesktopProjectBudget(JLabel label,String budgetValue,long[] expenses,long labor) {
+        try {
+            if(labor<0)throw new IllegalArgumentException();
+            Long limit=budgetValue.isBlank()?null:Long.valueOf(budgetValue);
+            com.edhome.shared.ProjectBudgetSummary budget=new com.edhome.shared.ProjectBudgetSummary(
+                limit,expenses[1],labor,expenses[2]);
+            StringBuilder output=new StringBuilder("<html><b>Budżet i koszty</b>");
+            for(String line:budget.lines(cents->money(Long.toString(cents)))) {
+                if(line.isEmpty())continue;
+                output.append("<br>");
+                boolean warning=line.startsWith("Przekroczono")||line.startsWith("Po zakupach zabraknie");
+                if(warning)output.append("<font color='#ff9191'><b>");
+                output.append(html(line));
+                if(warning)output.append("</b></font>");
+            }
+            output.append("<br><small>Szacunek po zakupach nie obejmuje przyszłej robocizny.</small></html>");
+            label.setText(output.toString());
+        }catch(RuntimeException invalid) {
+            label.setText("Nie udało się przeliczyć budżetu projektu.");
+        }
+    }
+
+    private void refreshDesktopProjectCosts(JLabel summary,long projectId) {
+        long[] totals=desktopProjectExpenseTotals(projectId);
+        long allCosts=totals[0],spent=totals[1],plannedOnly=totals[2];
         summary.setText("<html><b>Wartość wszystkich kosztów:</b> "
             +html(money(Long.toString(allCosts)))
             +"<br>Poniesione (kupione / zapłacone): "
@@ -1859,7 +1909,7 @@ public final class EdhomeDesktop extends JFrame {
 
     private void setDesktopProjectCostQty(JsonObject cost,long desired,
             JButton quantity,JLabel amount,JButton minus,JLabel summary,
-            long projectId) {
+            long projectId,Runnable refreshBudgetExpenses) {
         if(desired<0||desired>1000000000L) {
             JOptionPane.showMessageDialog(this,"Ilość musi być od 0 do 1 000 000.");
             return;
@@ -1872,11 +1922,12 @@ public final class EdhomeDesktop extends JFrame {
         amount.setText(money(Long.toString(desktopProjectCostValue(cost))));
         minus.setEnabled(desired>0);
         refreshDesktopProjectCosts(summary,projectId);
+        refreshBudgetExpenses.run();
         DesktopDiagnosticLog.event("PROJECT_COST_QTY_CHANGED_DESKTOP",
             "id="+longValue(cost,"id"));
     }
 
-    private JPanel desktopProjectCostPanel(long projectId) {
+    private JPanel desktopProjectCostPanel(long projectId,Runnable refreshBudgetExpenses) {
         JPanel section=new JPanel();
         section.setOpaque(false);
         section.setLayout(new BoxLayout(section,BoxLayout.Y_AXIS));
@@ -1932,10 +1983,10 @@ public final class EdhomeDesktop extends JFrame {
 
             minus.addActionListener(e->setDesktopProjectCostQty(cost,
                 Math.max(0,longValue(cost,"qty_milli")-1000L),
-                quantity,amount,minus,summary,projectId));
+                quantity,amount,minus,summary,projectId,refreshBudgetExpenses));
             plus.addActionListener(e->setDesktopProjectCostQty(cost,
                 longValue(cost,"qty_milli")+1000L,
-                quantity,amount,minus,summary,projectId));
+                quantity,amount,minus,summary,projectId,refreshBudgetExpenses));
             quantity.addActionListener(e->{
                 String raw=JOptionPane.showInputDialog(this,
                     "Podaj nową ilość w "+value(cost,"unit")+" (może być 0):",
@@ -1944,7 +1995,7 @@ public final class EdhomeDesktop extends JFrame {
                 try {
                     setDesktopProjectCostQty(cost,
                         desktopProjectCostQtyMilli(raw,true),
-                        quantity,amount,minus,summary,projectId);
+                        quantity,amount,minus,summary,projectId,refreshBudgetExpenses);
                 } catch(IllegalArgumentException invalid) {
                     JOptionPane.showMessageDialog(this,invalid.getMessage());
                 }
@@ -1957,6 +2008,7 @@ public final class EdhomeDesktop extends JFrame {
                 markDirty();
                 status.setText(desktopProjectCostStatus(next));
                 refreshDesktopProjectCosts(summary,projectId);
+                refreshBudgetExpenses.run();
             });
             remove.addActionListener(e->{
                 if(JOptionPane.showConfirmDialog(this,
@@ -2626,17 +2678,24 @@ public final class EdhomeDesktop extends JFrame {
     }
 
     private void bindDesktopLaborCost(JLabel label,long projectId,long taskId) {
+        bindDesktopLaborCost(label,projectId,taskId,null);
+    }
+
+    private void bindDesktopLaborCost(JLabel label,long projectId,long taskId,
+            java.util.function.LongConsumer onCost) {
         java.util.function.Consumer<Boolean> update=ignore->{
             try {
                 String prefix=taskId>0?"Robocizna czynności: ":"Robocizna projektu: ";
-                String content=prefix+money(Long.toString(desktopLaborCost(
-                    projectId,taskId,System.currentTimeMillis())));
+                long amount=desktopLaborCost(projectId,taskId,System.currentTimeMillis());
+                String content=prefix+money(Long.toString(amount));
                 if(taskId==0L)
                     content+=" • stawka "+money(Long.toString(
                         desktopProjectLaborRate(projectId)))+"/h";
                 label.setText(content);
+                if(onCost!=null)onCost.accept(amount);
             }catch(Exception error) {
                 label.setText("Koszt robocizny: błąd odczytu");
+                if(onCost!=null)onCost.accept(-1L);
             }
         };
         update.accept(false);

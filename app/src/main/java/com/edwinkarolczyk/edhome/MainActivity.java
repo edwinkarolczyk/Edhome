@@ -5666,6 +5666,12 @@ public final class MainActivity extends Activity {
 
         ProjectStore.Stats stats=ProjectStore.stats(
             db.getReadableDatabase(),project.id);
+        String budgetNote="Szacunek po zakupach nie obejmuje przyszłej robocizny.";
+        LinearLayout budgetCard=card();
+        budgetCard.addView(text("Budżet i koszty",18,true));
+        TextView budgetDetails=text("Przeliczam koszty projektu…",14,false);
+        budgetCard.addView(budgetDetails);
+        budgetCard.addView(text(budgetNote,12,false));
         LinearLayout summary=card();
         summary.addView(text("Postęp: "+stats.progressPct()+"%",22,true));
         android.widget.ProgressBar progress=new android.widget.ProgressBar(
@@ -5677,12 +5683,20 @@ public final class MainActivity extends Activity {
             +" • zaliczono z planu: "+projectTimeText(stats.doneMinutes)
             +" / "+projectTimeText(stats.totalMinutes),14,false));
         addProjectTimeProgress(summary,stats);
-        bindProjectLaborSummary(summary,project.id);
+        bindProjectLaborSummary(summary,project.id,labor->{
+            if(labor<0) {
+                budgetDetails.setText("Nie udało się przeliczyć budżetu projektu.");
+                return;
+            }
+            com.edhome.shared.ProjectBudgetSummary budget=new com.edhome.shared.ProjectBudgetSummary(
+                project.budgetGrosz,stats.spentCostGrosz,labor,stats.plannedPurchasesGrosz);
+            budgetDetails.setText(String.join("\n",java.util.Arrays.stream(
+                budget.lines(MoneyRules::format)).filter(line->!line.isEmpty()).toArray(String[]::new)));
+            budgetDetails.setTextColor(budget.remainingWithPurchases!=null
+                &&budget.remainingWithPurchases<0L?projectTimeRed():ink);
+        });
         summary.addView(text("Pozostało wg planu: "+projectTimeText(stats.remainingMinutes())
             +(stats.overdueTasks>0?" • zaległe: "+stats.overdueTasks:""),14,false));
-        if(project.budgetGrosz!=null)
-            summary.addView(text("Budżet projektu: "
-                +MoneyRules.format(project.budgetGrosz),14,false));
         smallButton(summary,"▣ PDF",()->shareProjectReport(project.id));
         summary.addView(text("Status: "
             +("done".equals(project.status)?"Zakończony":
@@ -5879,6 +5893,11 @@ public final class MainActivity extends Activity {
 
     /** Wycena na żywo, bez zapisywania groszy do bazy co klatkę. */
     private void bindProjectLaborSummary(LinearLayout parent,long projectId) {
+        bindProjectLaborSummary(parent,projectId,null);
+    }
+
+    private void bindProjectLaborSummary(LinearLayout parent,long projectId,
+            java.util.function.LongConsumer onCost) {
         TextView label=text("",13,true);
         parent.addView(label);
         final Runnable[] refresh=new Runnable[1];
@@ -5896,9 +5915,11 @@ public final class MainActivity extends Activity {
                     info+=" • ⚠ Nachodzące sesje";
                 label.setText(info);
                 label.setTextColor(calculation.activeSessions>0?projectTimeGreen():subdued);
+                if(onCost!=null)onCost.accept(calculation.costGrosz);
                 if(calculation.activeSessions>0)label.postDelayed(refresh[0],250L);
             }catch(Exception error) {
                 label.setText("Koszt robocizny jest chwilowo niedostępny.");
+                if(onCost!=null)onCost.accept(-1L);
             }
         };
         label.post(refresh[0]);

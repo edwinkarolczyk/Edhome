@@ -1,3 +1,9 @@
+## 2026-12-13 — Budżet projektu (Android Beta 0.8.1.180 / Desktop Beta 0.7.0.150)
+
+- Góra szczegółów projektu pokazuje ustawiony limit, kupione/zapłacone materiały, wycenę aktualnej robocizny, zakupy planowane oraz ile zostaje lub brakuje do limitu teraz i po planowanych zakupach.
+- Kwoty obejmują wszystkie poziomy podprojektów. Planowane zakupy nie są kosztem poniesionym; prognoza nie dodaje przyszłej robocizny. Brak limitu nie ukrywa kosztów.
+- Podsumowanie odświeża się po edycji kosztów i podczas pracy licznika. Bez migracji danych, księgowania w PayCheck lub zmian Stable.
+
 ## 2026-12-12 — Wznawianie synchronizacji LAN (Android Beta 0.8.1.179 / Desktop Beta 0.7.0.149)
 
 - Telefon inicjuje próbę po odzyskaniu Wi‑Fi, również w sieci bez Internetu. Pozostaje regularna kontrola oraz blokada po imporcie ZIP.
