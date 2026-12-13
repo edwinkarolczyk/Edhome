@@ -24458,7 +24458,7 @@ public final class MainActivity extends Activity {
                 settingsChoice("appearance","Motyw aplikacji",skin.name);
                 settingsChoice("home_layout","Układ Startu","Interfejs i liczba kafelków");
                 settingsChoice("tile_art","Ikony i grafiki","Ikony 3D i tła kafelków");
-                settingsChoice("tile_gestures","Gesty kafelków","Czas przytrzymania i przeciągania");
+                settingsChoice("tile_gestures","Gesty kafelków","Czas przytrzymania kafelków i przeciągania");
                 break;
             case "storage":
                 settingsChoice("storage","Widoczność","Miniatury, rzeczy, pudełka i miejsca");
@@ -24503,9 +24503,11 @@ public final class MainActivity extends Activity {
         choice.setTextSize(14);
         choice.setMinimumHeight(dp(48));
         choice.setSwitchPadding(dp(12));
-        int[][] states={{android.R.attr.state_checked},{}};
-        choice.setThumbTintList(new ColorStateList(states,new int[]{accent,subdued}));
-        choice.setTrackTintList(new ColorStateList(states,new int[]{accent,skin.outline}));
+        if(Build.VERSION.SDK_INT>=23) {
+            int[][] states={{android.R.attr.state_checked},{}};
+            choice.setThumbTintList(new ColorStateList(states,new int[]{accent,subdued}));
+            choice.setTrackTintList(new ColorStateList(states,new int[]{accent,skin.outline}));
+        }
         choice.setChecked(prefs.getBoolean(prefKey,defaultValue));
         choice.setOnCheckedChangeListener((view,checked)->{
             if(checked==prefs.getBoolean(prefKey,defaultValue))return;
