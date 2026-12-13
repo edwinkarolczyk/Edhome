@@ -5,7 +5,11 @@ import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
 import android.net.Network;
+import android.os.Build;
+import android.os.SystemClock;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 
@@ -25,6 +29,10 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
+import java.net.Inet4Address;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -43,6 +51,7 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -55,6 +64,14 @@ final class DesktopHubSync {
     static final int PORT=45823;
     private static final int DISCOVERY_PORT=45822;
     private static final long POLL_SECONDS=60L;
+    private static final int PROBE_TIMEOUT_MS=1200;
+    private static final int DISCOVERY_WINDOW_MS=1200;
+    private static final int MAX_SAVED_HOSTS=4;
+    private static final long[] RETRY_SECONDS={3L,10L,25L};
+    // Accessed only from EXEC. Retries never run concurrently with a data transfer.
+    private static ScheduledFuture<?> recoveryRetry;
+    private static int recoveryAttempts;
+
     private static final String PREFS_NAME="edhome_beta_prefs";
     private static final String PREF_ID="desktop_hub_id";
     private static final String PREF_HOST="desktop_hub_host";
@@ -119,14 +136,40 @@ final class DesktopHubSync {
                 .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .build();
             manager.registerNetworkCallback(wifi,new ConnectivityManager.NetworkCallback() {
-                @Override public void onAvailable(Network network) {
-                    kick(app);
+                private final Map<Network,String> addresses=new LinkedHashMap<>();
+                @Override public void onAvailable(Network network) { kick(app); }
+                @Override public void onLinkPropertiesChanged(Network network,LinkProperties links) {
+                    StringBuilder next=new StringBuilder();
+                    for(LinkAddress link:links.getLinkAddresses())
+                        if(link.getAddress() instanceof Inet4Address)next.append(link).append(';');
+                    String now=next.toString();
+                    if(!now.equals(addresses.put(network,now)))kick(app);
                 }
+                @Override public void onLost(Network network) { addresses.remove(network); kick(app); }
             });
         } catch(RuntimeException unavailable) {
             // The normal periodic check is still available.
             DiagnosticLog.error("HUB_WIFI_CALLBACK",unavailable);
         }
+    }
+
+    private static void clearRecoveryRetry() {
+        recoveryAttempts=0;
+        if(recoveryRetry!=null)recoveryRetry.cancel(false);
+        recoveryRetry=null;
+    }
+
+    private static void scheduleRecoveryRetry(Context context) {
+        if(!paired(context)||lanRoutes(context).isEmpty()) {
+            clearRecoveryRetry();
+            return;
+        }
+        if(recoveryRetry!=null||recoveryAttempts>=RETRY_SECONDS.length)return;
+        long delay=RETRY_SECONDS[recoveryAttempts++];
+        recoveryRetry=EXEC.schedule(()->{
+            recoveryRetry=null;
+            syncQuietly(context);
+        },delay,TimeUnit.SECONDS);
     }
 
     static void kick(Context context) {
@@ -171,7 +214,7 @@ final class DesktopHubSync {
                 +"Połącz telefon przez QR, a następnie zeskanuj kod tutaj.";
         if("KONFLIKT".equals(state))
             return "Połączenie wymaga decyzji o danych telefonu i PC. "
-                +"Otwórz Ustawienia → Desktop / Wi-Fi → Porównaj dane. "
+                +"Wybierz Porównaj dane telefonu i PC. "
                 +"Nie wybieraj nadpisania bez sprawdzenia kopii.";
         if("POŁĄCZONO".equals(state))
             return "Telefon i EDHOME Desktop wymieniły dane. "
@@ -182,7 +225,7 @@ final class DesktopHubSync {
         return "Nie ma potwierdzonego połączenia. Sprawdź, czy EDHOME Desktop "
             +"jest uruchomiony, oba urządzenia korzystają z tej samej sieci "
             +"oraz czy Zapora Windows nie blokuje aplikacji. "
-            +"Na PC: Ustawienia → Napraw połączenie telefonu / zaporę Windows.";
+            +"Jeśli router blokuje wykrywanie, wpisz aktualny adres IP komputera.";
     }
 
     static String status(Context context) {
@@ -282,7 +325,7 @@ final class DesktopHubSync {
                         throw new IllegalStateException(
                             "Najpierw sparuj Telefon z EDHOME Desktop.");
                     SharedPreferences prefs=prefs(app);
-                    String host=resolveHost(app,prefs);
+                    LanHost host=resolveHost(app,prefs);
                     if(host==null)
                         throw new IllegalStateException(
                             "Nie znaleziono PC w lokalnej sieci LAN.");
@@ -351,7 +394,7 @@ final class DesktopHubSync {
                 if(!SYNCING.compareAndSet(false,true))return;
             try {
                 SharedPreferences prefs=prefs(app);
-                String host=resolveHost(app,prefs);
+                LanHost host=resolveHost(app,prefs);
                 if(host==null)throw new IllegalStateException("Nie znaleziono Desktopu.");
                 String expectedLocal;
                 try(MainActivity.LocalDb helper=new MainActivity.LocalDb(app)) {
@@ -390,7 +433,7 @@ final class DesktopHubSync {
             try {
                 SharedPreferences prefs=prefs(app);
                 String patch=readText(conflictFile(app));
-                String host=resolveHost(app,prefs);
+                LanHost host=resolveHost(app,prefs);
                 if(host==null)throw new IllegalStateException("Nie znaleziono Desktopu.");
                 String expectedLocal;
                 try(MainActivity.LocalDb helper=new MainActivity.LocalDb(app)) {
@@ -451,11 +494,13 @@ final class DesktopHubSync {
             if(!SYNCING.compareAndSet(false,true))return;
             try {
                 syncOnce(context);
+                clearRecoveryRetry();
             } catch(Exception error) {
                 SharedPreferences prefs=prefs(context);
                 prefs.edit().putString(PREF_LAST_STATE,
                     "OFFLINE • "+shortMessage(error)).apply();
                 DiagnosticLog.error("HUB_SYNC",error);
+                if(error instanceof java.io.IOException)scheduleRecoveryRetry(context);
             } finally {
                 SYNCING.set(false);
             }
@@ -463,7 +508,9 @@ final class DesktopHubSync {
             BackupSyncGate.exitTransfer();
             // Telemetria lokalna: przy konflikcie synchronizacja danych jest
             // wstrzymana, ale diagnostyka telefonu nadal może dotrzeć na PC.
-            if(System.currentTimeMillis()-prefs(context).getLong(PREF_DIAG_ATTEMPT_AT,0L)
+            String state=prefs(context).getString(PREF_LAST_STATE,"");
+            if((state.startsWith("ONLINE")||state.startsWith("API POŁĄCZONE"))
+                    &&System.currentTimeMillis()-prefs(context).getLong(PREF_DIAG_ATTEMPT_AT,0L)
                     >=DIAG_INTERVAL_MS) {
                 try {
                     sendDiagnostics(context,false);
@@ -495,7 +542,7 @@ final class DesktopHubSync {
         // Nie budź LAN tylko po to, żeby zgłosić brak logów.
         if(DiagnosticLog.readFullText().isBlank())
             return "Brak nowych logów do przeniesienia.";
-        String host=resolveHost(context,preferences);
+        LanHost host=resolveHost(context,preferences);
         if(host==null)throw new IllegalStateException(
             "Desktop nie odpowiada w sieci LAN (port 45823).");
         DiagnosticLog.Transfer transfer=DiagnosticLog.captureTransfer();
@@ -563,8 +610,8 @@ final class DesktopHubSync {
             heartbeatWithoutDataTransfer(context,prefs);
             return;
         }
-        String host=resolveHost(context,prefs);
-        if(host==null)throw new IllegalStateException("Nie znaleziono EDHOME Desktop w LAN.");
+        LanHost host=resolveHost(context,prefs);
+        if(host==null)throw new java.io.IOException("Nie znaleziono EDHOME Desktop w LAN.");
         register(context,prefs,host);
 
         HubState state=state(context,prefs,host);
@@ -676,9 +723,9 @@ final class DesktopHubSync {
      */
     private static void heartbeatWithoutDataTransfer(Context context,
             SharedPreferences prefs) throws Exception {
-        String host=resolveHost(context,prefs);
+        LanHost host=resolveHost(context,prefs);
         if(host==null)
-            throw new IllegalStateException("Nie znaleziono API Desktopu w sieci LAN.");
+            throw new java.io.IOException("Nie znaleziono API Desktopu w sieci LAN.");
         register(context,prefs,host);
         final String state="API POŁĄCZONE • dane czekają na uzgodnienie";
         if(!state.equals(prefs.getString(PREF_LAST_STATE,""))) {
@@ -687,7 +734,7 @@ final class DesktopHubSync {
         }
     }
 
-    private static void register(Context context,SharedPreferences prefs,String host)
+    private static void register(Context context,SharedPreferences prefs,LanHost host)
             throws Exception {
         String device=deviceId(prefs);
         long userId=prefs.getLong("active_member_id",0L);
@@ -709,7 +756,7 @@ final class DesktopHubSync {
             throw new IllegalStateException("Rejestracja telefonu HTTP "+result.code+".");
     }
 
-    private static HubState state(Context context,SharedPreferences prefs,String host)
+    private static HubState state(Context context,SharedPreferences prefs,LanHost host)
             throws Exception {
         HttpResult result=request(context,prefs,host,"GET","/state",null,null);
         if(result.code!=200)
@@ -724,72 +771,221 @@ final class DesktopHubSync {
             json.optString("version",""));
     }
 
-    private static String resolveHost(Context context,SharedPreferences prefs) {
-        LinkedHashSet<String> candidates=new LinkedHashSet<>();
-        String saved=prefs.getString(PREF_HOST,"").trim();
-        if(isPrivateLanIpv4(saved))candidates.add(saved);
-        String hosts=prefs.getString(PREF_HOSTS,"");
-        for(String host:hosts.split(","))
-            if(isPrivateLanIpv4(host.trim()))candidates.add(host.trim());
-        for(String host:candidates) {
-            try {
-                DiagnosticLog.event("HUB_HOST_CHECK","host="+host+" port="+PORT);
-                HttpResult status=request(context,prefs,host,"GET","/status",null,null);
-                if(status.code!=200) {
-                    DiagnosticLog.event("HUB_HOST_HTTP_REJECTED",
-                        "host="+host+" code="+status.code);
-                    continue;
-                }
-                JSONObject body=new JSONObject(status.body);
-                String expected=prefs.getString(PREF_ID,"");
-                String actual=body.optString("desktopId","");
-                if(expected.equalsIgnoreCase(actual)) {
-                    prefs.edit().putString(PREF_HOST,host).apply();
-                    DiagnosticLog.event("HUB_HOST_OK",
-                        "host="+host+" version="+body.optString("version","?"));
-                    return host;
-                }
-                DiagnosticLog.event("HUB_HOST_ID_MISMATCH","host="+host);
-            } catch(Exception problem) {
-                DiagnosticLog.event("HUB_HOST_UNREACHABLE",
-                    "host="+host+" type="+problem.getClass().getSimpleName());
-            }
+    private static final class LanRoute {
+        final Network network;
+        final List<LinkAddress> addresses;
+        final String label;
+        LanRoute(Network network,List<LinkAddress> addresses,String label) {
+            this.network=network;this.addresses=addresses;this.label=label;
         }
-        String discovered=discover(prefs.getString(PREF_ID,""));
-        if(discovered!=null) {
-            prefs.edit().putString(PREF_HOST,discovered).apply();
-            DiagnosticLog.event("HUB_REDISCOVERED","host="+discovered);
+        boolean contains(InetAddress host) {
+            for(LinkAddress link:addresses)
+                if(LanIpv4Routes.sameSubnet(link.getAddress(),link.getPrefixLength(),host))
+                    return true;
+            return false;
         }
-        return discovered;
     }
 
-    private static String discover(String desktopId) {
-        if(!validId(desktopId))return null;
-        try(DatagramSocket socket=new DatagramSocket()) {
-            socket.setBroadcast(true);
-            socket.setSoTimeout(1800);
-            byte[] query=("EDHOME_DISCOVER_V1 "+desktopId)
-                .getBytes(StandardCharsets.US_ASCII);
-            socket.send(new DatagramPacket(query,query.length,
-                InetAddress.getByName("255.255.255.255"),DISCOVERY_PORT));
-            long deadline=System.currentTimeMillis()+1800L;
-            byte[] buffer=new byte[512];
-            while(System.currentTimeMillis()<deadline) {
-                DatagramPacket reply=new DatagramPacket(buffer,buffer.length);
-                socket.receive(reply);
-                String text=new String(reply.getData(),reply.getOffset(),
-                    reply.getLength(),StandardCharsets.US_ASCII).trim();
-                String[] parts=text.split("\\|");
-                if(parts.length>=4&&"EDHOME_DESKTOP_V1".equals(parts[0])
-                        &&desktopId.equalsIgnoreCase(parts[1])
-                        &&Integer.toString(PORT).equals(parts[2]))
-                    return reply.getAddress().getHostAddress();
+    private static final class LanHost {
+        final LanRoute route;
+        final String address;
+        LanHost(LanRoute route,String address){this.route=route;this.address=address;}
+    }
+
+    private static List<LanRoute> lanRoutes(Context context) {
+        ArrayList<LanRoute> result=new ArrayList<>();
+        ConnectivityManager manager=(ConnectivityManager)context.getSystemService(
+            Context.CONNECTIVITY_SERVICE);
+        if(manager==null)return result;
+        try {
+            for(Network network:manager.getAllNetworks()) {
+                NetworkCapabilities caps=manager.getNetworkCapabilities(network);
+                if(caps==null||caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN))continue;
+                boolean wifi=caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+                boolean ethernet=caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET);
+                if(!wifi&&!ethernet)continue;
+                LinkProperties links=manager.getLinkProperties(network);
+                if(links==null)continue;
+                ArrayList<LinkAddress> ipv4=new ArrayList<>();
+                for(LinkAddress link:links.getLinkAddresses())
+                    if(link.getAddress() instanceof Inet4Address
+                            &&!link.getAddress().isLoopbackAddress())
+                        ipv4.add(link);
+                if(!ipv4.isEmpty())result.add(new LanRoute(network,ipv4,wifi?"Wi-Fi":"Ethernet"));
+            }
+        } catch(RuntimeException unavailable) {
+            DiagnosticLog.error("HUB_LAN_ROUTES",unavailable);
+        }
+        return result;
+    }
+
+    private static LinkedHashSet<String> savedCandidates(SharedPreferences prefs) {
+        LinkedHashSet<String> candidates=new LinkedHashSet<>();
+        if(isPrivateLanIpv4(prefs.getString(PREF_HOST,"").trim()))
+            candidates.add(prefs.getString(PREF_HOST,"").trim());
+        for(String raw:prefs.getString(PREF_HOSTS,"").split(",")) {
+            String host=raw.trim();
+            if(isPrivateLanIpv4(host))candidates.add(host);
+            if(candidates.size()>=MAX_SAVED_HOSTS)break;
+        }
+        return candidates;
+    }
+
+    private static LanRoute chooseRoute(List<LanRoute> routes,String address) throws Exception {
+        InetAddress target=InetAddress.getByName(address);
+        for(LanRoute route:routes)if(route.contains(target))return route;
+        return routes.get(0);
+    }
+
+    private static boolean verifiedHost(Context context,SharedPreferences prefs,LanHost host)
+            throws Exception {
+        HttpResult status=request(context,prefs,host,"GET","/status",null,null);
+        if(status.code!=200) {
+            DiagnosticLog.event("HUB_HOST_HTTP_REJECTED",
+                "host="+host.address+" code="+status.code);
+            return false;
+        }
+        JSONObject json=new JSONObject(status.body);
+        if(!prefs.getString(PREF_ID,"").equalsIgnoreCase(json.optString("desktopId",""))) {
+            DiagnosticLog.event("HUB_HOST_ID_MISMATCH","host="+host.address);
+            return false;
+        }
+        DiagnosticLog.event("HUB_HOST_OK","host="+host.address+" route="+host.route.label
+            +" version="+json.optString("version","?"));
+        return true;
+    }
+
+    private static LanHost resolveHost(Context context,SharedPreferences prefs)
+            throws java.io.IOException {
+        List<LanRoute> routes=lanRoutes(context);
+        if(routes.isEmpty()) {
+            DiagnosticLog.event("HUB_LAN_UNAVAILABLE","no local IPv4 network");
+            throw new java.io.IOException("Brak lokalnego Wi-Fi/Ethernet z adresem IPv4.");
+        }
+        Set<String> candidates=savedCandidates(prefs);
+        String previous=prefs.getString(PREF_HOST,"").trim();
+        Set<String> last=candidates.contains(previous)
+            ?Collections.singleton(previous):Collections.emptySet();
+        // Keep the normal path fast, but don't wait on every old QR address before discovery.
+        LanHost saved=probeSaved(context,prefs,routes,last,true);
+        if(saved!=null)return saved;
+        for(LanRoute route:routes) {
+            String address=discover(route,prefs.getString(PREF_ID,""));
+            if(address==null)continue;
+            LanHost found=new LanHost(route,address);
+            try {
+                // A UDP response is only a hint, never a successful pairing or a data endpoint.
+                if(!verifiedHost(context,prefs,found))continue;
+                prefs.edit().putString(PREF_HOST,address).apply();
+                DiagnosticLog.event("HUB_REDISCOVERED","host="+address+" route="+route.label);
+                return found;
+            } catch(Exception problem) {
+                DiagnosticLog.event("HUB_DISCOVERED_HTTP_FAILED",
+                    "host="+address+" type="+problem.getClass().getSimpleName());
+            }
+        }
+        candidates.removeAll(last);
+        LanHost other=probeSaved(context,prefs,routes,candidates,true);
+        if(other!=null)return other;
+        // Support saved private addresses routed through the local router too.
+        return probeSaved(context,prefs,routes,savedCandidates(prefs),false);
+    }
+
+    private static LanHost probeSaved(Context context,SharedPreferences prefs,List<LanRoute> routes,
+            Set<String> candidates,boolean sameSubnet) {
+        for(String address:candidates)try {
+            LanRoute route=chooseRoute(routes,address);
+            if(route.contains(InetAddress.getByName(address))!=sameSubnet)continue;
+            LanHost candidate=new LanHost(route,address);
+            DiagnosticLog.event("HUB_HOST_CHECK","host="+address+" route="+route.label);
+            if(verifiedHost(context,prefs,candidate)) {
+                if(!address.equals(prefs.getString(PREF_HOST,"")))
+                    prefs.edit().putString(PREF_HOST,address).apply();
+                return candidate;
             }
         } catch(Exception problem) {
-            DiagnosticLog.event("HUB_DISCOVERY_FAILED",
-                "type="+problem.getClass().getSimpleName());
+            DiagnosticLog.event("HUB_HOST_UNREACHABLE",
+                "host="+address+" type="+problem.getClass().getSimpleName());
         }
         return null;
+    }
+
+    private static String discover(LanRoute route,String desktopId) {
+        if(!validId(desktopId))return null;
+        try(DatagramSocket socket=new DatagramSocket(null)) {
+            route.network.bindSocket(socket);
+            socket.bind(new InetSocketAddress(0));
+            socket.setBroadcast(true);
+            byte[] query=("EDHOME_DISCOVER_V1 "+desktopId).getBytes(StandardCharsets.US_ASCII);
+            Set<InetAddress> destinations=new LinkedHashSet<>();
+            for(LinkAddress link:route.addresses) {
+                InetAddress broadcast=LanIpv4Routes.broadcast(link.getAddress(),link.getPrefixLength());
+                if(broadcast!=null)destinations.add(broadcast);
+            }
+            destinations.add(InetAddress.getByName("255.255.255.255"));
+            boolean sent=false;
+            for(InetAddress destination:destinations)try {
+                socket.send(new DatagramPacket(query,query.length,destination,DISCOVERY_PORT));
+                sent=true;
+            } catch(java.io.IOException rejected) {
+                DiagnosticLog.event("HUB_DISCOVERY_SEND_FAILED", "route="+route.label);
+            }
+            if(!sent)return null;
+            long deadline=SystemClock.elapsedRealtime()+DISCOVERY_WINDOW_MS;
+            byte[] buffer=new byte[512];
+            while(SystemClock.elapsedRealtime()<deadline) {
+                socket.setSoTimeout((int)Math.max(1L,deadline-SystemClock.elapsedRealtime()));
+                DatagramPacket reply=new DatagramPacket(buffer,buffer.length);
+                socket.receive(reply);
+                String address=reply.getAddress().getHostAddress();
+                if(reply.getPort()!=DISCOVERY_PORT||!isPrivateLanIpv4(address))continue;
+                String message=new String(reply.getData(),reply.getOffset(),
+                    reply.getLength(),StandardCharsets.US_ASCII).trim();
+                String[] parts=message.split("\\|");
+                if(parts.length==4&&"EDHOME_DESKTOP_V1".equals(parts[0])
+                        &&desktopId.equalsIgnoreCase(parts[1])
+                        &&Integer.toString(PORT).equals(parts[2]))
+                    return address;
+            }
+        } catch(SocketTimeoutException timeout) {
+            DiagnosticLog.event("HUB_DISCOVERY_TIMEOUT","route="+route.label);
+        } catch(Exception problem) {
+            DiagnosticLog.event("HUB_DISCOVERY_FAILED",
+                "route="+route.label+" type="+problem.getClass().getSimpleName());
+        }
+        return null;
+    }
+
+    static void updateHostAddress(Context context,String input,
+            java.util.function.Consumer<String> ready,java.util.function.Consumer<String> failed) {
+        Context app=context.getApplicationContext();
+        String address=input==null?"":input.trim();
+        if(!isPrivateLanIpv4(address)) {
+            failed.accept("Podaj lokalny adres IPv4 komputera wyświetlony w EDHOME Desktop.");
+            return;
+        }
+        EXEC.execute(()->{
+            SharedPreferences prefs=prefs(app);
+            try {
+                if(!paired(app))throw new IllegalStateException("Najpierw sparuj komputer kodem QR.");
+                String id=prefs.getString(PREF_ID,"");
+                List<LanRoute> routes=lanRoutes(app);
+                if(routes.isEmpty())
+                    throw new IllegalStateException("Telefon nie ma lokalnego Wi-Fi/Ethernet z IPv4.");
+                LanHost candidate=new LanHost(chooseRoute(routes,address),address);
+                if(!verifiedHost(app,prefs,candidate)
+                        ||!id.equals(prefs.getString(PREF_ID,"")))
+                    throw new IllegalStateException("Pod tym adresem nie odpowiada sparowany EDHOME Desktop.");
+                prefs.edit().putString(PREF_HOST,address).apply();
+                clearRecoveryRetry();
+                ready.accept(address);
+                kick(app);
+            } catch(java.io.IOException offline) {
+                failed.accept("Nie można połączyć się z "+address+". Sprawdź adres, EDHOME na PC i sieć lokalną.");
+            } catch(Exception error) {
+                failed.accept(shortMessage(error));
+            }
+        });
     }
 
     static String diagnostics(Context context) {
@@ -797,57 +993,62 @@ final class DesktopHubSync {
         StringBuilder out=new StringBuilder();
         out.append("EDHOME Android ").append(BuildConfig.VERSION_NAME)
             .append(" (").append(BuildConfig.VERSION_CODE).append(")\n");
-        out.append("Tryb: telefon = klient API Desktopu\n");
         out.append("Sparowano: ").append(paired(context)?"TAK":"NIE").append("\n");
-        out.append("Desktop ID: ").append(prefs.getString(PREF_ID,"brak")).append("\n");
         out.append("Zapamiętany host: ")
             .append(prefs.getString(PREF_HOST,"brak")).append(":").append(PORT).append("\n");
         out.append("Stan: ").append(prefs.getString(PREF_LAST_STATE,"brak")).append("\n");
         out.append("Ostatnia synchronizacja: ")
             .append(prefs.getLong(PREF_LAST_SYNC,0L)).append("\n");
-        if(!paired(context))return out.toString();
-        LinkedHashSet<String> candidates=new LinkedHashSet<>();
-        String saved=prefs.getString(PREF_HOST,"").trim();
-        if(isPrivateLanIpv4(saved))candidates.add(saved);
-        for(String candidate:prefs.getString(PREF_HOSTS,"").split(","))
-            if(isPrivateLanIpv4(candidate.trim()))candidates.add(candidate.trim());
-        for(String host:candidates) {
+        List<LanRoute> routes=lanRoutes(context);
+        if(routes.isEmpty())out.append("Sieć LAN: brak aktywnego Wi-Fi/Ethernet z IPv4.\n");
+        else for(LanRoute route:routes) {
+            out.append("Sieć LAN: ").append(route.label).append(" ").append(route.addresses)
+                .append("\n");
+        }
+        if(!paired(context)||routes.isEmpty())return out.toString();
+        for(String address:savedCandidates(prefs)) {
             try {
-                long started=System.currentTimeMillis();
+                LanHost host=new LanHost(chooseRoute(routes,address),address);
+                long started=SystemClock.elapsedRealtime();
                 HttpResult result=request(context,prefs,host,"GET","/status",null,null);
-                long ms=System.currentTimeMillis()-started;
-                out.append("TCP/HTTP ").append(host).append(":").append(PORT)
-                    .append(" → HTTP ").append(result.code)
-                    .append(" • ").append(ms).append(" ms");
+                long ms=SystemClock.elapsedRealtime()-started;
+                out.append("TCP/HTTP ").append(address).append(":").append(PORT)
+                    .append(" → HTTP ").append(result.code).append(" • ").append(ms).append(" ms");
                 if(result.code==200) {
                     JSONObject json=new JSONObject(result.body);
                     out.append(" • Desktop ").append(json.optString("version","?"))
                         .append(" • ID ")
                         .append(prefs.getString(PREF_ID,"").equalsIgnoreCase(
                             json.optString("desktopId",""))?"ZGODNE":"INNE");
-                }
+                } else if(result.code==401)out.append(" • odrzucono parowanie");
                 out.append("\n");
             } catch(Exception problem) {
-                out.append("TCP/HTTP ").append(host).append(":").append(PORT)
+                out.append("TCP/HTTP ").append(address).append(":").append(PORT)
                     .append(" → BRAK POŁĄCZENIA • ")
                     .append(problem.getClass().getSimpleName()).append("\n");
             }
         }
-        String discovered=discover(prefs.getString(PREF_ID,""));
-        out.append("Discovery UDP ").append(DISCOVERY_PORT).append(": ")
-            .append(discovered==null?"BRAK ODPOWIEDZI":discovered).append("\n");
+        for(LanRoute route:routes) {
+            String found=discover(route,prefs.getString(PREF_ID,""));
+            out.append("Discovery UDP (").append(route.label).append(") ").append(DISCOVERY_PORT)
+                .append(": ").append(found==null?"BRAK ODPOWIEDZI":found).append("\n");
+        }
         out.append("Token: zapisany, celowo nie jest pokazywany.");
         return out.toString();
     }
 
     private static HttpResult request(Context context,SharedPreferences prefs,
-            String host,String method,String path,String body,String contentType,
+            LanHost host,String method,String path,String body,String contentType,
             String...extraHeaders) throws Exception {
-        HttpURLConnection connection=(HttpURLConnection)new URL(
-            "http://"+host+":"+PORT+path).openConnection();
+        URL url=new URL("http://"+host.address+":"+PORT+path);
+        HttpURLConnection connection=(HttpURLConnection)(Build.VERSION.SDK_INT>=23
+            ?host.route.network.openConnection(url,Proxy.NO_PROXY)
+            :host.route.network.openConnection(url));
         try {
-            connection.setConnectTimeout(3000);
-            connection.setReadTimeout(16000);
+            boolean probe="/status".equals(path);
+            connection.setConnectTimeout(probe?PROBE_TIMEOUT_MS:3000);
+            connection.setReadTimeout(probe?PROBE_TIMEOUT_MS:16000);
+            connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
             connection.setRequestMethod(method);
             connection.setRequestProperty("Accept","application/json");

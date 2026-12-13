@@ -2496,22 +2496,16 @@ public final class MainActivity extends Activity {
         };
         state.post(refresh[0]);
 
-        title("Połącz telefon z komputerem");
-        note("1. Na PC otwórz EDHOME Desktop → Ustawienia → "
-            +"Połącz telefon przez QR. Zostaw kod na ekranie.");
-        note("2. Na telefonie naciśnij poniżej „Skanuj QR z komputera”.");
-        note("3. Po skanowaniu poczekaj na zielony napis „Połączono”. "
-            +"Sam zeskanowany QR nie oznacza jeszcze synchronizacji.");
-        button("1. Skanuj QR z komputera",this::scanDesktopPairQr);
-        button("2. Sprawdź połączenie teraz",()->{
-            if(!DesktopHubSync.paired(this)) {
-                alert("Najpierw zeskanuj kod QR wyświetlany w EDHOME Desktop.");
-                return;
-            }
-            DesktopHubSync.kick(this);
-            alert("Wysłano żądanie sprawdzenia. Wynik pojawi się powyżej. "
-                +"Jeśli nie ma kontaktu, sprawdź zaporę Windows i sieć.");
-        });
+        if(!DesktopHubSync.paired(this)) {
+            title("Pierwsze połączenie");
+            note("Na komputerze: EDHOME Desktop → Ustawienia → Połącz telefon przez QR. "
+                +"Zeskanuj kod telefonem.");
+            button("Skanuj QR z komputera",this::scanDesktopPairQr);
+        } else {
+            button("Sprawdź połączenie teraz",()->DesktopHubSync.kick(this));
+            button("Wpisz adres IP komputera",this::showDesktopIpDialog);
+            button("Kopiuj test połączenia",this::copyDesktopConnectionTest);
+        }
         if(BackupSyncGate.isHeld(this)||!DesktopHubSync.conflict(this).isEmpty()) {
             button("⚠ Porównaj dane telefonu i PC",this::showDesktopSyncComparison);
             note("Nie wybieraj zastępowania danych bez sprawdzenia kopii "
@@ -2522,6 +2516,58 @@ public final class MainActivity extends Activity {
             +"przejdź do Ustawienia → Napraw połączenie telefonu / zaporę Windows. "
             +"Wyłącz VPN i sieć gościnną na czas parowania. Nie usuwaj danych "
             +"ani parowania tylko dlatego, że połączenie chwilowo nie działa.");
+    }
+
+    private void showDesktopIpDialog() {
+        EditText field=newTextInput();
+        field.setSingleLine(true);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+            |android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        field.setHint("np. 192.168.1.25");
+        if(!skin.graphite())lightDialogForm(field);
+        AlertDialog.Builder builder=skin.graphite()?graphiteDialog():new AlertDialog.Builder(this);
+        AlertDialog dialog=builder.setTitle("Adres IP komputera")
+            .setMessage("Spisz adres z ustawień EDHOME Desktop. Telefon sprawdzi, czy to "
+                +"ten sam sparowany komputer. Dane i parowanie zostaną bez zmian.")
+            .setView(field)
+            .setNegativeButton("Anuluj",null)
+            .setPositiveButton("Sprawdź i zapisz",null).create();
+        dialog.setOnShowListener(event->{
+            android.widget.Button apply=dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            apply.setOnClickListener(v->{
+                apply.setEnabled(false);
+                field.setEnabled(false);
+                dialog.setCancelable(false);
+                dialog.setCanceledOnTouchOutside(false);
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+                DesktopHubSync.updateHostAddress(this,field.getText().toString(),
+                    address->runOnLiveUi(()->{
+                        if(!dialog.isShowing())return;
+                        dialog.dismiss();
+                        alert("Potwierdzono sparowany komputer pod adresem "+address+".");
+                    }),error->runOnLiveUi(()->{
+                        if(!dialog.isShowing())return;
+                        apply.setEnabled(true);
+                        field.setEnabled(true);
+                        dialog.setCancelable(true);
+                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
+                        field.setError(error);
+                    }));
+            });
+        });
+        dialog.show();
+    }
+
+    private void copyDesktopConnectionTest() {
+        new Thread(()->{
+            String report=DesktopHubSync.diagnostics(this);
+            runOnLiveUi(()->{
+                ClipboardManager clipboard=(ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+                if(clipboard==null){alert("Schowek jest niedostępny.");return;}
+                clipboard.setPrimaryClip(ClipData.newPlainText("EDHOME test połączenia LAN",report));
+                alert("Skopiowano test połączenia. Możesz wkleić go do czatu.");
+            });
+        },"edhome-lan-check").start();
     }
 
     private void homeDesktopConnectionAction() {

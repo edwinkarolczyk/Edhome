@@ -1,3 +1,9 @@
+## 2026-12-13 — Ponowne połączenie z komputerem (Android Beta 0.8.1.189)
+
+- Ruch do Desktopu korzysta bezpośrednio z lokalnego Wi-Fi/Ethernet, również bez internetu. Zmiana IPv4 uruchamia ponowną próbę. Telefon sprawdza poprzedni adres, po czym szuka PC przez broadcast lokalnej podsieci i zwykły broadcast UDP.
+- Znaleziony lub ręcznie podany adres jest używany dopiero po autoryzowanym teście HTTP i potwierdzeniu ID sparowanego Desktopu. Nie zmieniamy konfiguracji VPN ani zapory.
+- Ekran połączenia ma Wpisz adres IP komputera i Kopiuj test połączenia. Bez ponownego parowania, zmian protokołu, bazy i zabezpieczeń synchronizacji po imporcie lub konflikcie. Desktop Beta 0.7.0.154 pozostaje zgodny; Stable bez zmian.
+
 ## 2026-12-13 — Krótkie zakładki ustawień (Android Beta 0.8.1.188)
 
 - Sześć zakładek zostaje na górze: Ogólne, Wygląd, Magazyn, NFC i skan, Alarmy, Połączenia. Każda pokazuje krótką listę tematów; stuknięcie otwiera tylko wybrane ustawienia, a Cofnij wraca do listy.

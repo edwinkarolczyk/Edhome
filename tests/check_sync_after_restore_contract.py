@@ -93,7 +93,7 @@ for token in (
 sync_once = section(hub, 'private static void syncOnce(Context context)',
                     'private static void register(Context context')
 assert sync_once.index('if(BackupSyncGate.isHeld(context))') < sync_once.index(
-    'String host=resolveHost(context,prefs);')
+    'LanHost host=resolveHost(context,prefs);')
 assert sync_once.index('if(BackupSyncGate.isHeld(context))') < sync_once.index(
     'HttpResult boot=request(context,prefs,host,"POST",')
 assert 'if(!baseline.isFile()) {' in sync_once
