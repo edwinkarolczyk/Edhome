@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 381,
-  "versionName": "0.8.1.188",
-  "changelog": "EDHOME Beta 0.8.1.188 — Sześć zakładek zostaje na górze: Ogólne, Wygląd, Magazyn, NFC i skan, Alarmy, Połączenia. Każda pokazuje krótką listę tematów; stuknięcie otwiera tylko wybrane ustawienia, a Cofnij wraca do listy. Motyw jest pierwszą pozycją w Wyglądzie. Układ Startu, grafiki i gesty są osobno. Ogólne daje skrót do aktualizacji i kopii. Przełączniki zastępują listy Tak/Nie. Dotychczasowe opcje i zapisane wartości pozostają. Skróty z kopii i połączenia z PC otwierają właściwy ekran. Windows i Stable bez zmian. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.188/edhome-beta.apk",
-  "sha256": "cf5bb010f479c1f5e1388cc4052b18a052e6b8e69d4776f50d207916b5e9e79a"
+  "versionCode": 382,
+  "versionName": "0.8.1.189",
+  "changelog": "EDHOME Beta 0.8.1.189 — Ruch do Desktopu korzysta bezpośrednio z lokalnego Wi-Fi/Ethernet, również bez internetu. Zmiana IPv4 uruchamia ponowną próbę. Telefon sprawdza poprzedni adres, po czym szuka PC przez broadcast lokalnej podsieci i zwykły broadcast UDP. Znaleziony lub ręcznie podany adres jest używany dopiero po autoryzowanym teście HTTP i potwierdzeniu ID sparowanego Desktopu. Nie zmieniamy konfiguracji VPN ani zapory. Ekran połączenia ma Wpisz adres IP komputera i Kopiuj test połączenia. Bez ponownego parowania, zmian protokołu, bazy i zabezpieczeń synchronizacji po imporcie lub konflikcie. Desktop Beta 0.7.0.154 pozostaje zgodny; Stable bez zmian. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.189/edhome-beta.apk",
+  "sha256": "be5a7e9928a5303c1d27698b5eca18f179a0042cae1a439023498789f78c0ca8"
 }
