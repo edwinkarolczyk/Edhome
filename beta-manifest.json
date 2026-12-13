@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 374,
-  "versionName": "0.8.1.181",
-  "changelog": "EDHOME Beta 0.8.1.181 — Kafel pokazuje koszt dotąd, pozostały limit i planowane zakupy. Zielona część paska to koszt dotąd, żółta to planowane zakupy w ramach limitu. Kwota niedoboru jest wyróżniona na czerwono. Rozbicie na materiały i robociznę jest zwinięte domyślnie. Otwarty stan zachowuje się po odświeżeniu widoku w tej sesji. Bez limitu lub przy limicie 0 zł zostają kwoty, bez nieczytelnej skali. Reguły liczenia i istniejące dane pozostają bez zmian. Stable bez zmian. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.181/edhome-beta.apk",
-  "sha256": "9942bb184b15cc677a6583dbb48f189ad7461d7c98d22498071d8e686e930822"
+  "versionCode": 375,
+  "versionName": "0.8.1.182",
+  "changelog": "EDHOME Beta 0.8.1.182 — **Projekty → Import planu (CSV)** otwiera plik UTF-8 z [przykładowym nagłówkiem i danymi](examples/EDHOME-plan-przyklad.csv). Separator: średnik, daty: RRRR-MM-DD, ceny jednostkowe w PLN. Maksymalnie 200 pozycji / 256 KB. Dwie zakładki podglądu: Czynności i Zakupy. Można poprawić, odznaczyć lub anulować bez zapisu. Powtórzone nazwy w obrębie głównego projektu albo pliku są oznaczone i domyślnie odznaczone. Jeden przycisk zapisuje wybrane pozycje w wybranym projekcie. Zakupy są planowane (nie księgują wydatków), pustą cenę oznaczamy jako do ustalenia. Domyślne: 20 minut, ilość 1, jednostka szt. Bez migracji danych i zmian Stable. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.182/edhome-beta.apk",
+  "sha256": "224945d40e8df8a5c97bdcd84383c780ba5cd657e9e16fb3577e9df0309a4f57"
 }
