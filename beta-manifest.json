@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 376,
-  "versionName": "0.8.1.183",
-  "changelog": "EDHOME Beta 0.8.1.183 — Opcjonalny motyw z makiety: tło #10161C, karty #1A232C, tekst #F4F7FA, akcent #7DDFC4, pomocniczy #B2BEC9, obrysy #344351 i żółty plan #F4BF64. Krój Inter jest dostarczany lokalnie na licencji OFL. Android: Ustawienia → Wygląd i kafelki → Motyw aplikacji → Grafitowy · Mięta. Szczegóły projektu mają karty Postęp i Budżet, zakładki Czynności / Podprojekty / Koszty oraz dostępne z dołu Dodaj czynność i Import CSV. Licznik i edycja pozostają na istniejących ścieżkach. Windows: Ustawienia → Motyw EDHOME. Po ponownym uruchomieniu zmienia się kolorystyka i typografia pulpitowych ekranów, bez kopiowania układu telefonu. Bez wymuszania motywu po aktualizacji, migracji danych lub zmian Stable. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.183/edhome-beta.apk",
-  "sha256": "23c9ab1c6fdcd7925abb03a72db8ba344c97857b7a690f7c447c19f9f7100b4a"
+  "versionCode": 377,
+  "versionName": "0.8.1.184",
+  "changelog": "EDHOME Beta 0.8.1.184 — **Import planu (CSV)**: wybór pliku, wklejenie tekstu albo skopiowanie wzoru. Tekst z czatu i plik prowadzą do tego samego podglądu **Czynności / Zakupy**; nic nie jest zapisywane przed zatwierdzeniem. Czytelniejszy komunikat po wybraniu arkusza XLSX, zdjęcia, PDF lub pliku przekraczającego limit. Limit 256 KB i 200 pozycji pozostaje. Zmiana na Androidzie, Windows i Stable bez zmian. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.184/edhome-beta.apk",
+  "sha256": "3f12134bde2b08b9ac9fcf99fd4c6ddf12c25dde8ec40b4f007fccdacba7ae24"
 }
