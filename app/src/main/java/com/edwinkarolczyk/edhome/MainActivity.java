@@ -5818,6 +5818,10 @@ public final class MainActivity extends Activity {
     }
 
     private void projects() {
+        if(BetaUpdater.isBeta()&&!prefs.getBoolean("project_auto_close_existing_v1",false)) {
+            ProjectAutoClose.reconcileExisting(db.getWritableDatabase());
+            prefs.edit().putBoolean("project_auto_close_existing_v1",true).apply();
+        }
         if(selectedProjectId<=0) {
             header("Projekty");
             note("Projekt może zawierać podprojekty, Czynności, Rzeczy/Pudełka "
@@ -5884,10 +5888,10 @@ public final class MainActivity extends Activity {
         summary.addView(text("Pozostało wg planu: "+projectTimeText(stats.remainingMinutes())
             +(stats.overdueTasks>0?" • zaległe: "+stats.overdueTasks:""),14,false));
         smallButton(summary,"▣ PDF",()->shareProjectReport(project.id));
-        summary.addView(text("Status: "
-            +("done".equals(project.status)?"Zakończony":
-                "paused".equals(project.status)?"Wstrzymany":"W trakcie"),
-            13,false));
+        ProjectAutoClose.State closing=projectClosingState(project.id);
+        String closingHint=projectClosingHint(project,closing);
+        summary.addView(text("Status: "+projectStatusText(project,closing)
+            +(closingHint.isEmpty()?"":" • "+closingHint),13,false));
         smallButton(summary,"Zmień status",()->showProjectStatusDialog(project.id));
         smallButton(summary,"Edytuj projekt",()->editProject(project.id));
 
@@ -5921,11 +5925,29 @@ public final class MainActivity extends Activity {
     }
 
     // The global skin selects this alternative composition; the original project view remains intact.
+    private ProjectAutoClose.State projectClosingState(long projectId) {
+        return BetaUpdater.isBeta()?ProjectAutoClose.state(db.getReadableDatabase(),projectId):null;
+    }
+
+    private String projectStatusText(ProjectStore.Project project,ProjectAutoClose.State closing) {
+        if(closing!=null)return closing.label(project.status);
+        return "done".equals(project.status)?"Zakończony":
+            "paused".equals(project.status)?"Wstrzymany":"W trakcie";
+    }
+
+    private String projectClosingHint(ProjectStore.Project project,ProjectAutoClose.State closing) {
+        return closing!=null&&"active".equals(project.status)&&closing.worksComplete
+            ?closing.remaining():"";
+    }
+
     private void renderGraphiteProject(ProjectStore.Project project) {
         long id=project.id;
         ProjectStore.Stats stats=ProjectStore.stats(db.getReadableDatabase(),id);
         int countRemaining=stats.tasks-stats.doneTasks;
-        String next=countRemaining==0?"Nic do zrobienia":
+        ProjectAutoClose.State closing=projectClosingState(id);
+        String closingHint=projectClosingHint(project,closing);
+        String next=!closingHint.isEmpty()?closingHint:countRemaining==0
+            ?(stats.tasks==0?"Brak czynności":"Wszystkie czynności wykonane"):
             countRemaining==1?"1 czynność do zrobienia":countRemaining+" czynności do zrobienia";
 
         LinearLayout brand=graphiteRow(body,56);
@@ -5961,9 +5983,9 @@ public final class MainActivity extends Activity {
         TextView menu=graphiteAction("⋯","Menu projektu",false,()->showGraphiteProjectMenu(project));
         menu.setTextSize(22);
         heading.addView(menu,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        LinearLayout statusRow=graphiteRow(body,43);
-        String status="done".equals(project.status)?"Zakończony":
-            "paused".equals(project.status)?"Wstrzymany":"W trakcie";
+        LinearLayout statusRow=graphiteRow(body,-2);
+        statusRow.setMinimumHeight(dp(43));
+        String status=projectStatusText(project,closing);
         TextView badge=text("●  "+status,11,true);
         badge.setPadding(dp(9),dp(5),dp(9),dp(5));
         badge.setTextColor(accent);
@@ -6508,6 +6530,10 @@ public final class MainActivity extends Activity {
         LinearLayout info=new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
         info.addView(text(project.name,19,true));
+        if(BetaUpdater.isBeta()) {
+            ProjectAutoClose.State closing=projectClosingState(project.id);
+            info.addView(text(projectStatusText(project,closing),12,true));
+        }
         info.addView(text(stats.progressPct()+"% • "+stats.doneTasks+"/"+stats.tasks
             +" czynności • "+projectTimeText(stats.remainingMinutes())+" zostało wg planu",13,false));
         addProjectTimeProgress(info,stats);
@@ -6919,7 +6945,14 @@ public final class MainActivity extends Activity {
                                 placeIds.get(place.getSelectedItemPosition()),
                                 memberIds.get(member.getSelectedItemPosition()),
                                 due.getText().toString(),budgetGrosz,value);
-                            ProjectStore.moveProject(database,id,parents.get(parentChoice.getSelectedItemPosition()));
+                            Long newParent=parents.get(parentChoice.getSelectedItemPosition());
+                            ProjectStore.moveProject(database,id,newParent);
+                            if(BetaUpdater.isBeta()) {
+                                if(!java.util.Objects.equals(existing.parentId,newParent))
+                                    ProjectAutoClose.reconcileFrom(database,existing.parentId);
+                                if("done".equals(value))
+                                    ProjectAutoClose.reconcileFrom(database,newParent);
+                            }
                         }else{
                             id=ProjectStore.addProject(database,name.getText().toString(),parentId,
                                 placeIds.get(place.getSelectedItemPosition()),
@@ -6958,8 +6991,15 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Status projektu")
             .setItems(labels,(d,which)->{
                 try {
-                    ProjectStore.setStatus(db.getWritableDatabase(),
-                        projectId,values[which]);
+                    SQLiteDatabase database=db.getWritableDatabase();
+                    database.beginTransaction();
+                    try {
+                        ProjectStore.setStatus(database,projectId,values[which]);
+                        if(BetaUpdater.isBeta()&&"done".equals(values[which]))
+                            ProjectAutoClose.reconcileFrom(database,
+                                ProjectStore.find(database,projectId).parentId);
+                        database.setTransactionSuccessful();
+                    } finally {database.endTransaction();}
                     DiagnosticLog.event("PROJECT_STATUS_CHANGED",
                         "id="+projectId+" status="+values[which]);
                     render();
@@ -8353,8 +8393,7 @@ public final class MainActivity extends Activity {
                         .setMessage(name)
                         .setNegativeButton("Anuluj",null)
                         .setPositiveButton("Usuń",(confirm,button)->{
-                            db.getWritableDatabase().delete("project_costs","id=?",
-                                new String[]{Long.toString(id)});
+                            ProjectStore.deleteCost(db.getWritableDatabase(),id);
                             render();
                         }).show();
                 } else {
@@ -8417,8 +8456,7 @@ public final class MainActivity extends Activity {
                     render();
                 });
                 smallButton(box,"Usuń",()->{
-                    db.getWritableDatabase().delete("project_costs","id=?",
-                        new String[]{Long.toString(costId)});
+                    ProjectStore.deleteCost(db.getWritableDatabase(),costId);
                     render();
                 });
             }
@@ -27824,7 +27862,7 @@ public final class MainActivity extends Activity {
             SQLiteDatabase database = getWritableDatabase();
             database.beginTransaction();
             try (Cursor cursor = database.rawQuery(
-                    "SELECT title,done,due_date,repeat_rule,repeat_every,assignee_id "
+                    "SELECT title,done,due_date,repeat_rule,repeat_every,assignee_id,project_id "
                     + "FROM tasks WHERE id=?",
                     new String[]{Long.toString(id)})) {
                 if (!cursor.moveToFirst() || cursor.getInt(1) != 0) return;
@@ -27872,6 +27910,8 @@ public final class MainActivity extends Activity {
                 if (completedByName == null) history.putNull("assignee_name_snapshot");
                 else history.put("assignee_name_snapshot", completedByName);
                 database.insertOrThrow("task_history", null, history);
+                if(BetaUpdater.isBeta()&&next==null&&!cursor.isNull(6))
+                    ProjectAutoClose.reconcileFrom(database,cursor.getLong(6));
                 database.setTransactionSuccessful();
             } finally {
                 database.endTransaction();
@@ -27915,6 +27955,7 @@ public final class MainActivity extends Activity {
             SQLiteDatabase database = getWritableDatabase();
             database.beginTransaction();
             try {
+                ProjectStore.TaskRef removed=BetaUpdater.isBeta()?ProjectStore.taskRef(database,id):null;
                 database.delete("task_rotation_members", "task_id=?",
                     new String[]{Long.toString(id)});
                 database.delete("project_task_dependencies",
@@ -27925,6 +27966,7 @@ public final class MainActivity extends Activity {
                 database.delete("project_task_blockers", "task_id=?",
                     new String[]{Long.toString(id)});
                 database.delete("tasks", "id=?", new String[]{Long.toString(id)});
+                if(removed!=null)ProjectAutoClose.reconcileFrom(database,removed.projectId);
                 database.setTransactionSuccessful();
             } finally {
                 database.endTransaction();

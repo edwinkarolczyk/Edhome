@@ -364,6 +364,7 @@ final class ProjectStore {
 
     /** Usuwa jedynie dane projektu. Nie usuwa magazynowych rzeczy ani pudełek. */
     static void deleteProjectTree(SQLiteDatabase db,long projectId) throws Exception {
+        Project removed=find(db,projectId);
         Set<Long> ids=descendantIds(db,projectId);
         if(ids.isEmpty())throw new IllegalArgumentException("Projekt już nie istnieje.");
         List<Long> tasks=projectTaskIds(db,projectId);
@@ -392,6 +393,7 @@ final class ProjectStore {
                 db.delete("project_costs","project_id=?",new String[]{key});
                 db.delete("projects","id=?",new String[]{key});
             }
+            if(BetaUpdater.isBeta())ProjectAutoClose.reconcileFrom(db,removed.parentId);
             SyncRecordStore.ensureAll(db);
             db.setTransactionSuccessful();
         } finally {db.endTransaction();}
@@ -807,6 +809,7 @@ final class ProjectStore {
         if(db.update("project_task_work_sessions",v,"id=? AND ended_at IS NULL",
                 new String[]{Long.toString(sessionId)})!=1)
             throw new IllegalStateException("Nie udało się zakończyć sesji pracy.");
+        if(BetaUpdater.isBeta())ProjectAutoClose.reconcileFrom(db,taskProjectId(db,taskId));
         return minutes;
     }
 
@@ -829,9 +832,10 @@ final class ProjectStore {
         values.put("ended_at", ended);
         int minutes = (int) Math.max(1L, Math.round((ended - expectedStarted) / 60000.0));
         values.put("worked_minutes", minutes);
-        return db.update("project_task_work_sessions", values,
-            "id=? AND ended_at IS NULL", new String[]{Long.toString(id)}) == 1
-                ? minutes : 0;
+        if(db.update("project_task_work_sessions",values,
+                "id=? AND ended_at IS NULL",new String[]{Long.toString(id)})!=1)return 0;
+        if(BetaUpdater.isBeta())ProjectAutoClose.reconcileFrom(db,taskProjectId(db,taskId));
+        return minutes;
     }
 
     static String timeClass(SQLiteDatabase db,long projectId,long taskId) {
@@ -1225,7 +1229,30 @@ final class ProjectStore {
     static void setCostStatus(SQLiteDatabase db,long id,String status) {
         if(!"planned".equals(status)&&!"bought".equals(status)&&!"paid".equals(status))
             throw new IllegalArgumentException("Nieprawidłowy status kosztu.");
-        ContentValues v=new ContentValues();v.put("status",status);
-        db.update("project_costs",v,"id=?",new String[]{Long.toString(id)});
+        db.beginTransaction();
+        try {
+            Long projectId=BetaUpdater.isBeta()?costProjectId(db,id):null;
+            ContentValues v=new ContentValues();v.put("status",status);
+            db.update("project_costs",v,"id=?",new String[]{Long.toString(id)});
+            if(!"planned".equals(status))ProjectAutoClose.reconcileFrom(db,projectId);
+            db.setTransactionSuccessful();
+        } finally {db.endTransaction();}
+    }
+
+    static void deleteCost(SQLiteDatabase db,long id) {
+        db.beginTransaction();
+        try {
+            Long projectId=BetaUpdater.isBeta()?costProjectId(db,id):null;
+            db.delete("project_costs","id=?",new String[]{Long.toString(id)});
+            ProjectAutoClose.reconcileFrom(db,projectId);
+            db.setTransactionSuccessful();
+        } finally {db.endTransaction();}
+    }
+
+    private static Long costProjectId(SQLiteDatabase db,long id) {
+        try(Cursor c=db.rawQuery("SELECT project_id FROM project_costs WHERE id=?",
+                new String[]{Long.toString(id)})) {
+            return c.moveToFirst()?c.getLong(0):null;
+        }
     }
 }

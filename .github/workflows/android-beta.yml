@@ -389,6 +389,7 @@ jobs:
           python3 tests/check_project_plan_import.py
           python3 tests/check_project_plan_text.py
           python3 tests/check_graphite_theme_contract.py
+          python3 tests/check_project_auto_close.py
       - name: Project task duplicate warning contract
         run: python3 tests/check_project_task_duplicate_contract.py
       - name: Project live search and last active task regression

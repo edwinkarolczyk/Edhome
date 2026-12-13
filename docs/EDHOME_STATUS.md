@@ -1,3 +1,9 @@
+## 2026-12-13 — Automatyczne domykanie projektów (Android Beta 0.8.1.186)
+
+- Po wykonaniu wszystkich czynności projekt pokazuje „Prace ukończone” i wskazuje planowane zakupy, otwarte podprojekty lub aktywny licznik, które blokują automatyczne zamknięcie.
+- Bez blokad aktywny projekt zmienia status na „Zakończony”. Zakupy „Kupione” i „Zapłacone” nie blokują zamknięcia. Puste projekty i projekty wstrzymane nie zamykają się same.
+- Przy pierwszym wejściu w Projekty po aktualizacji sprawdzane są także istniejące projekty. Ręczna zmiana statusu i cofnięcie wykonania nadal działają. Bez migracji danych, zmian Windows i Stable.
+
 ## 2026-12-13 — Kompaktowe koszty projektu (Android Beta 0.8.1.185)
 
 - W motywie Grafitowy · Mięta w zakładce Koszty krótsze karty pokazują nazwę, status, cenę jednostkową i sumę. Ilość zmienia się przyciskami − / + lub po stuknięciu wartości.
