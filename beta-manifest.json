@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 380,
-  "versionName": "0.8.1.187",
-  "changelog": "EDHOME Beta 0.8.1.187 — Opcjonalny motyw z czystym czarnym tłem, białym tekstem i przyciskami, szarymi kartami i stonowanymi dodatkami. Android wyświetla grafiki kafelków w odcieniach szarości bez modyfikowania plików i zachowuje zakładki Projektów. Android: Ustawienia → Wygląd i kafelki → Motyw aplikacji → Czarno-biały → Zastosuj motyw. Windows: Ustawienia → Motyw EDHOME → Czarno-biały i pełne ponowne uruchomienie. Grafitowy · Mięta, pozostałe motywy, dane i kolory ważnych stanów pozostają dostępne. Bez migracji danych i zmian Stable. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.187/edhome-beta.apk",
-  "sha256": "241912fe5a3f5f2af8569c4a0f3ef98edb8b71420e56eff381fc8b5306f607e9"
+  "versionCode": 381,
+  "versionName": "0.8.1.188",
+  "changelog": "EDHOME Beta 0.8.1.188 — Sześć zakładek zostaje na górze: Ogólne, Wygląd, Magazyn, NFC i skan, Alarmy, Połączenia. Każda pokazuje krótką listę tematów; stuknięcie otwiera tylko wybrane ustawienia, a Cofnij wraca do listy. Motyw jest pierwszą pozycją w Wyglądzie. Układ Startu, grafiki i gesty są osobno. Ogólne daje skrót do aktualizacji i kopii. Przełączniki zastępują listy Tak/Nie. Dotychczasowe opcje i zapisane wartości pozostają. Skróty z kopii i połączenia z PC otwierają właściwy ekran. Windows i Stable bez zmian. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.188/edhome-beta.apk",
+  "sha256": "cf5bb010f479c1f5e1388cc4052b18a052e6b8e69d4776f50d207916b5e9e79a"
 }
