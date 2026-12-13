@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 372,
-  "versionName": "0.8.1.179",
-  "changelog": "EDHOME Beta 0.8.1.179 — Telefon inicjuje próbę po odzyskaniu Wi‑Fi, również w sieci bez Internetu. Pozostaje regularna kontrola oraz blokada po imporcie ZIP. Gdy PC zapisał rekordy, a telefon nie odebrał potwierdzenia, identyczne ponowienie nie zapisuje ich drugi raz. Sprawdzane są klucz, UUID i rewizja; realne konflikty nadal wymagają decyzji. Desktop zapisuje plik danych przed potwierdzeniem, a telefon sprawdza sumę odpowiedzi przed zastosowaniem danych. Zakres testu: przerwanie odbioru odpowiedzi HTTP na danych testowych, ponowienie tworzenia rzeczy, edycji projektu i usunięcia zadania, bez duplikatu. Stable bez zmian. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.179/edhome-beta.apk",
-  "sha256": "5391748b0a803a58cdbc03587e1a812780a9df92c9e564553935a15e73e94588"
+  "versionCode": 373,
+  "versionName": "0.8.1.180",
+  "changelog": "EDHOME Beta 0.8.1.180 — Góra szczegółów projektu pokazuje ustawiony limit, kupione/zapłacone materiały, wycenę aktualnej robocizny, zakupy planowane oraz ile zostaje lub brakuje do limitu teraz i po planowanych zakupach. Kwoty obejmują wszystkie poziomy podprojektów. Planowane zakupy nie są kosztem poniesionym; prognoza nie dodaje przyszłej robocizny. Brak limitu nie ukrywa kosztów. Podsumowanie odświeża się po edycji kosztów i podczas pracy licznika. Bez migracji danych, księgowania w PayCheck lub zmian Stable. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.180/edhome-beta.apk",
+  "sha256": "efcafde4337f1efb16433a46fc6eab485dd2eb3d048069c98aa33e31d0bec61c"
 }
