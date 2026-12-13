@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 373,
-  "versionName": "0.8.1.180",
-  "changelog": "EDHOME Beta 0.8.1.180 — Góra szczegółów projektu pokazuje ustawiony limit, kupione/zapłacone materiały, wycenę aktualnej robocizny, zakupy planowane oraz ile zostaje lub brakuje do limitu teraz i po planowanych zakupach. Kwoty obejmują wszystkie poziomy podprojektów. Planowane zakupy nie są kosztem poniesionym; prognoza nie dodaje przyszłej robocizny. Brak limitu nie ukrywa kosztów. Podsumowanie odświeża się po edycji kosztów i podczas pracy licznika. Bez migracji danych, księgowania w PayCheck lub zmian Stable. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.180/edhome-beta.apk",
-  "sha256": "efcafde4337f1efb16433a46fc6eab485dd2eb3d048069c98aa33e31d0bec61c"
+  "versionCode": 374,
+  "versionName": "0.8.1.181",
+  "changelog": "EDHOME Beta 0.8.1.181 — Kafel pokazuje koszt dotąd, pozostały limit i planowane zakupy. Zielona część paska to koszt dotąd, żółta to planowane zakupy w ramach limitu. Kwota niedoboru jest wyróżniona na czerwono. Rozbicie na materiały i robociznę jest zwinięte domyślnie. Otwarty stan zachowuje się po odświeżeniu widoku w tej sesji. Bez limitu lub przy limicie 0 zł zostają kwoty, bez nieczytelnej skali. Reguły liczenia i istniejące dane pozostają bez zmian. Stable bez zmian. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.181/edhome-beta.apk",
+  "sha256": "9942bb184b15cc677a6583dbb48f189ad7461d7c98d22498071d8e686e930822"
 }
