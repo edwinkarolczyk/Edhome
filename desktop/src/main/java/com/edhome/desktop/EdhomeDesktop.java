@@ -69,7 +69,7 @@ import java.util.zip.ZipInputStream;
 public final class EdhomeDesktop extends JFrame {
     private static final int PORT = 45823;
     private static final int PAIR_PORT = 45824;
-    private static final String DESKTOP_VERSION = "0.7.0.151";
+    private static final String DESKTOP_VERSION = "0.7.0.152";
     private static final String ANDROID_COMPAT_VERSION = "0.8.0.44";
     private static final int HUB_FIREWALL_RULE_VERSION = 2;
     private static final Color APP_BG = new Color(16, 20, 27);
@@ -1236,6 +1236,7 @@ public final class EdhomeDesktop extends JFrame {
         JButton deleteProject = actionButton("Usuń projekt");
         JButton addTask = actionButton("＋ Czynność");
         JButton pasteTasks = actionButton("Wklej czynności");
+        JButton importPlan = actionButton("Import planu (CSV)");
         toolbar.add(addProject);
         toolbar.add(addSubproject);
         toolbar.add(editProject);
@@ -1244,6 +1245,7 @@ public final class EdhomeDesktop extends JFrame {
         toolbar.add(deleteProject);
         toolbar.add(addTask);
         toolbar.add(pasteTasks);
+        toolbar.add(importPlan);
         root.add(toolbar,BorderLayout.NORTH);
 
         javax.swing.tree.DefaultMutableTreeNode treeRoot =
@@ -1399,6 +1401,7 @@ public final class EdhomeDesktop extends JFrame {
         });
         addTask.addActionListener(e -> addDesktopProjectTask(desktopProjectId));
         pasteTasks.addActionListener(e -> pasteDesktopProjectTasks(desktopProjectId));
+        importPlan.addActionListener(e -> importDesktopProjectPlan(desktopProjectId));
 
         page.add(root,BorderLayout.CENTER);
         return page;
@@ -3048,6 +3051,133 @@ public final class EdhomeDesktop extends JFrame {
                 tasks.remove(i);
         markDirty();
         showSection("Projekty");
+    }
+
+    private void importDesktopProjectPlan(long projectId) {
+        if(projectId<=0||desktopProjectById(projectId)==null) {
+            JOptionPane.showMessageDialog(this,"Najpierw wybierz projekt.");return;
+        }
+        JFileChooser picker=new JFileChooser();
+        picker.setDialogTitle("Wybierz plan projektu (CSV UTF-8)");
+        picker.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("CSV","csv"));
+        if(picker.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION)return;
+        Path file=picker.getSelectedFile().toPath();
+        new SwingWorker<java.util.List<com.edhome.shared.ProjectPlanImport.Row>,Void>() {
+            @Override protected java.util.List<com.edhome.shared.ProjectPlanImport.Row> doInBackground()
+                    throws Exception {
+                try(java.io.InputStream input=Files.newInputStream(file)) {
+                    return com.edhome.shared.ProjectPlanImport.load(input);
+                }
+            }
+
+            @Override protected void done() {
+                try {
+                    var rows=get();
+                    JsonObject project=desktopProjectById(projectId);
+                    if(project==null)throw new IllegalArgumentException("Projekt już nie istnieje.");
+                    long root=desktopPlanRoot(projectId);
+                    new DesktopProjectPlanDialog(EdhomeDesktop.this,value(project,"name"),rows,
+                        desktopPlanKeys(root,true),desktopPlanKeys(root,false),
+                        cents->money(Long.toString(cents)),selected->commitDesktopProjectPlan(projectId,selected));
+                }catch(Exception invalid) {
+                    Throwable problem=invalid.getCause()==null?invalid:invalid.getCause();
+                    JOptionPane.showMessageDialog(EdhomeDesktop.this,
+                        problem instanceof IllegalArgumentException?problem.getMessage():
+                            "Nie udało się odczytać pliku. Wybierz CSV UTF-8.");
+                }
+            }
+        }.execute();
+    }
+
+    private long desktopPlanRoot(long id) {
+        java.util.Set<Long> visited=new java.util.HashSet<>();
+        long candidate=id;
+        while(visited.add(candidate)) {
+            JsonObject row=desktopProjectById(candidate);
+            if(row==null)break;
+            long parent=longValue(row,"parent_id");
+            if(parent<=0)return candidate;
+            candidate=parent;
+        }
+        throw new IllegalArgumentException("Nieprawidłowa hierarchia projektu.");
+    }
+
+    private java.util.Set<String> desktopPlanKeys(long root,boolean tasks) {
+        java.util.Set<String> keys=new java.util.HashSet<>();
+        for(JsonElement element:table(tasks?"tasks":"project_costs")) {
+            if(!element.isJsonObject())continue;
+            JsonObject row=element.getAsJsonObject();
+            long owner=longValue(row,"project_id");
+            if(owner==root||desktopProjectDescendsFrom(owner,root))
+                keys.add(com.edhome.shared.ProjectPlanImport.key(value(row,tasks?"title":"name")));
+        }
+        return keys;
+    }
+
+    private static JsonArray desktopPlanTable(JsonObject root,String name) {
+        JsonObject tables=root.getAsJsonObject("tables");
+        if(!tables.has(name)||tables.get(name).isJsonNull())tables.add(name,new JsonArray());
+        return tables.getAsJsonArray(name);
+    }
+
+    private void commitDesktopProjectPlan(long projectId,
+            java.util.List<com.edhome.shared.ProjectPlanImport.Row> selected) {
+        JsonObject project=desktopProjectById(projectId);
+        if(project==null)throw new IllegalArgumentException("Projekt już nie istnieje.");
+        long root=desktopPlanRoot(projectId);
+        java.util.Set<String> taskKeys=desktopPlanKeys(root,true),costKeys=desktopPlanKeys(root,false);
+        JsonObject working=snapshot.deepCopy();
+        JsonArray stagedTasks=desktopPlanTable(working,"tasks"),stagedCosts=desktopPlanTable(working,"project_costs");
+        java.util.Set<Long> taskIds=new java.util.HashSet<>(),costIds=new java.util.HashSet<>();
+        long sortOrder=desktopNextProjectSortOrder(projectId);
+        for(var row:selected) {
+            if(!(row.task?taskKeys:costKeys).add(com.edhome.shared.ProjectPlanImport.key(row.name()))
+                    &&!row.duplicate)
+                throw new IllegalArgumentException("Dane projektu zmieniły się podczas podglądu. Otwórz import ponownie.");
+            if(row.task) {
+                JsonObject task;
+                do {task=newRowTemplate("tasks");}while(!taskIds.add(longValue(task,"id")));
+                task.addProperty("title",row.name());
+                task.addProperty("project_id",projectId);
+                task.addProperty("project_sort_order",sortOrder);
+                sortOrder=sortOrder>Long.MAX_VALUE-10L?Long.MAX_VALUE:sortOrder+10L;
+                task.addProperty("duration_minutes",row.minutes());
+                if(!row.date().isEmpty())task.addProperty("due_date",row.date());
+                for(String name:new String[]{"place_id","assignee_id"}) {
+                    if(project.has(name))task.add(name,project.get(name).deepCopy());
+                }
+                stagedTasks.add(task);
+            } else {
+                long id;
+                do {id=nextId("project_costs");}while(!costIds.add(id));
+                JsonObject cost=new JsonObject();
+                cost.addProperty("id",id);
+                cost.addProperty("project_id",projectId);
+                cost.addProperty("name",row.name());
+                cost.addProperty("qty_milli",row.quantity());
+                cost.addProperty("unit",row.unit());
+                cost.addProperty("unit_price_grosz",row.price());
+                cost.addProperty("status","planned");
+                cost.addProperty("note",row.note());
+                cost.addProperty("created_at",System.currentTimeMillis());
+                stagedCosts.add(cost);
+            }
+        }
+        try {
+            validate(working);
+            // Persist the whole batch before replacing the live view.
+            ensureDesktopSyncMetadata(working);
+            saveCache(working);
+        }catch(Exception invalid) {
+            throw new IllegalArgumentException("Nie zapisano importu. Projekt pozostał bez zmian.",invalid);
+        }
+        snapshot=working;
+        markDirty();
+        desktopProjectId=projectId;
+        SwingUtilities.invokeLater(()->{
+            showSection("Projekty");
+            JOptionPane.showMessageDialog(this,"Dodano pozycji: "+selected.size());
+        });
     }
 
     private void pasteDesktopProjectTasks(long projectId) {

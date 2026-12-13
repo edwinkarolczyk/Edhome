@@ -91,6 +91,8 @@ public final class MainActivity extends Activity {
     private static final int IMPORT_PROJECT_THUMBNAIL = 1234;
     private static final int IMPORT_PROJECT_TASK_THUMBNAIL = 1235;
     private static final int TAKE_PROJECT_TASK_THUMBNAIL = 1236;
+    private static final int IMPORT_PROJECT_PLAN_CSV = 1237;
+    private long pendingPlanProjectId;
     private static final int PROJECT_TASK_CAMERA_PERMISSION = 7135;
     private long pendingProjectThumbnailId;
     private long pendingProjectTaskThumbnailId;
@@ -808,6 +810,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle savedState) {
         super.onCreate(savedState);
+        if(savedState!=null)pendingPlanProjectId=savedState.getLong("pending_plan_project_id");
         DiagnosticLog.init(this);
         prefs = getSharedPreferences("edhome_beta_prefs", MODE_PRIVATE);
         StorageThumbs.configure(this);
@@ -5635,6 +5638,90 @@ public final class MainActivity extends Activity {
         return android.text.TextUtils.join(" → ",names);
     }
 
+    private void pickProjectPlan(long projectId) {
+        Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        // File providers disagree on the MIME type for Excel-compatible CSV.
+        picker.setType("*/*");
+        pendingPlanProjectId=projectId;
+        try {startActivityForResult(picker,IMPORT_PROJECT_PLAN_CSV);}
+        catch(RuntimeException unavailable) {
+            pendingPlanProjectId=0L;
+            alert("Nie udało się otworzyć wyboru pliku CSV.");
+        }
+    }
+
+    private java.util.Set<String> androidProjectPlanKeys(SQLiteDatabase database,long root,
+            boolean tasks) {
+        java.util.Set<String> keys=new java.util.HashSet<>();
+        for(long id:ProjectStore.descendantIds(database,root)) {
+            String sql=tasks?"SELECT title FROM tasks WHERE project_id=?":
+                "SELECT name FROM project_costs WHERE project_id=?";
+            try(Cursor c=database.rawQuery(sql,new String[]{Long.toString(id)})) {
+                while(c.moveToNext())keys.add(com.edhome.shared.ProjectPlanImport.key(c.getString(0)));
+            }
+        }
+        return keys;
+    }
+
+    private void viewProjectPlan(long projectId,Uri uri) {
+        new Thread(()->{
+            try(java.io.InputStream input=getContentResolver().openInputStream(uri)) {
+                java.util.List<com.edhome.shared.ProjectPlanImport.Row> rows=
+                    com.edhome.shared.ProjectPlanImport.load(input);
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed()||db==null)return;
+                    SQLiteDatabase database=db.getReadableDatabase();
+                    ProjectStore.Project project=ProjectStore.find(database,projectId);
+                    if(project==null) {alert("Projekt już nie istnieje.");return;}
+                    long root=ProjectStore.rootProjectId(database,projectId);
+                    new ProjectPlanImportDialog(this,project.name,rows,
+                        androidProjectPlanKeys(database,root,true),androidProjectPlanKeys(database,root,false),
+                        selected->commitProjectPlan(projectId,selected));
+                });
+            }catch(Exception invalid) {
+                runOnUiThread(()->{
+                    if(!isFinishing()&&!isDestroyed())
+                        alert(invalid instanceof IllegalArgumentException?invalid.getMessage():
+                            "Nie udało się odczytać pliku. Wybierz CSV UTF-8.");
+                });
+            }
+        },"edhome-project-plan").start();
+    }
+
+    private void commitProjectPlan(long projectId,
+            java.util.List<com.edhome.shared.ProjectPlanImport.Row> selected) {
+        SQLiteDatabase database=db.getWritableDatabase();
+        database.beginTransaction();
+        try {
+            ProjectStore.Project project=ProjectStore.find(database,projectId);
+            if(project==null)throw new IllegalArgumentException("Projekt już nie istnieje.");
+            long root=ProjectStore.rootProjectId(database,projectId);
+            java.util.Set<String> tasks=androidProjectPlanKeys(database,root,true);
+            java.util.Set<String> costs=androidProjectPlanKeys(database,root,false);
+            for(com.edhome.shared.ProjectPlanImport.Row row:selected) {
+                String key=com.edhome.shared.ProjectPlanImport.key(row.name());
+                if(!(row.task?tasks:costs).add(key)&&!row.duplicate)
+                    throw new IllegalArgumentException("Dane projektu zmieniły się podczas podglądu. Otwórz import ponownie.");
+                if(row.task)db.saveTask(null,row.name(),row.date(),"once",1,
+                    project.placeId,"normal",row.minutes(),project.assigneeId,null,0,
+                    java.util.Collections.emptyList(),projectId);
+                else ProjectStore.addCost(database,projectId,row.name(),row.quantity(),
+                    row.unit(),row.price(),"planned",row.note());
+            }
+            database.setTransactionSuccessful();
+        }finally { database.endTransaction(); }
+        selectedProjectId=projectId;
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(()->{
+            if(isFinishing()||isDestroyed())return;
+            try {ReminderReceiver.schedule(this);}
+            catch(RuntimeException error) {DiagnosticLog.error("PROJECT_PLAN_REMINDER",error);}
+            render();
+            android.widget.Toast.makeText(this,"Dodano pozycji: "+selected.size(),
+                android.widget.Toast.LENGTH_SHORT).show();
+        });
+    }
+
     private void projects() {
         if(selectedProjectId<=0) {
             header("Projekty");
@@ -5714,6 +5801,7 @@ public final class MainActivity extends Activity {
             ()->showProjectResourcePicker(project.id));
         compactAction(actions2,"+ Koszt / zakup",
             ()->showProjectCostDialog(project.id));
+        button("Import planu (CSV)",()->pickProjectPlan(project.id));
         button("Zaproponuj terminy projektu",()->showProjectPlanSuggestions(project.id));
         button("+ Pełna czynność",()->{
             taskEditorProjectPreset=project.id;
@@ -25910,8 +25998,20 @@ public final class MainActivity extends Activity {
         }
     }
 
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putLong("pending_plan_project_id",pendingPlanProjectId);
+    }
+
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if(request==IMPORT_PROJECT_PLAN_CSV) {
+            long projectId=pendingPlanProjectId;
+            pendingPlanProjectId=0L;
+            if(result==RESULT_OK&&projectId>0&&data!=null&&data.getData()!=null)
+                viewProjectPlan(projectId,data.getData());
+            return;
+        }
         if(request==RECOGNIZE_QUICK_TASK_SPEECH) {
             android.widget.EditText target=quickTaskSpeechTarget;
             quickTaskSpeechTarget=null;

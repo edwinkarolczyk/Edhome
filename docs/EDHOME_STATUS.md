@@ -1,3 +1,10 @@
+## 2026-12-13 — Import planu (Android Beta 0.8.1.182 / Desktop Beta 0.7.0.152)
+
+- **Projekty → Import planu (CSV)** otwiera plik UTF-8 z [przykładowym nagłówkiem i danymi](examples/EDHOME-plan-przyklad.csv). Separator: średnik, daty: RRRR-MM-DD, ceny jednostkowe w PLN. Maksymalnie 200 pozycji / 256 KB.
+- Dwie zakładki podglądu: Czynności i Zakupy. Można poprawić, odznaczyć lub anulować bez zapisu. Powtórzone nazwy w obrębie głównego projektu albo pliku są oznaczone i domyślnie odznaczone.
+- Jeden przycisk zapisuje wybrane pozycje w wybranym projekcie. Zakupy są planowane (nie księgują wydatków), pustą cenę oznaczamy jako do ustalenia. Domyślne: 20 minut, ilość 1, jednostka szt.
+- Bez migracji danych i zmian Stable.
+
 ## 2026-12-13 — Kompaktowy budżet projektu (Android Beta 0.8.1.181 / Desktop Beta 0.7.0.151)
 
 - Kafel pokazuje koszt dotąd, pozostały limit i planowane zakupy. Zielona część paska to koszt dotąd, żółta to planowane zakupy w ramach limitu. Kwota niedoboru jest wyróżniona na czerwono.
