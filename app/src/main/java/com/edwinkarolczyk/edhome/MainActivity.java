@@ -5669,7 +5669,7 @@ public final class MainActivity extends Activity {
             try(java.io.InputStream input=getContentResolver().openInputStream(uri)) {
                 java.util.List<com.edhome.shared.ProjectPlanImport.Row> rows=
                     com.edhome.shared.ProjectPlanImport.load(input);
-                runOnUiThread(()->{
+                runOnLiveUi(()->{
                     if(isFinishing()||isDestroyed()||db==null)return;
                     SQLiteDatabase database=db.getReadableDatabase();
                     ProjectStore.Project project=ProjectStore.find(database,projectId);
@@ -5680,7 +5680,7 @@ public final class MainActivity extends Activity {
                         selected->commitProjectPlan(projectId,selected));
                 });
             }catch(Exception invalid) {
-                runOnUiThread(()->{
+                runOnLiveUi(()->{
                     if(!isFinishing()&&!isDestroyed())
                         alert(invalid instanceof IllegalArgumentException?invalid.getMessage():
                             "Nie udało się odczytać pliku. Wybierz CSV UTF-8.");
