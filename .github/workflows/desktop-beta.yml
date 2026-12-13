@@ -1,7 +1,7 @@
 name: EDHOME Desktop Beta
 
 env:
-  DESKTOP_VERSION: "0.7.0.152"
+  DESKTOP_VERSION: "0.7.0.153"
 
 # Nie publikuj starszego instalatora po nowszym buildzie beta.
 concurrency:
@@ -16,6 +16,7 @@ on:
       - "shared/**"
       - "tests/check_project_budget_summary.py"
       - "tests/check_project_plan_import.py"
+      - "tests/check_graphite_theme_contract.py"
       - "settings.gradle"
       - "build.gradle"
       - ".github/workflows/desktop-beta.yml"
@@ -53,6 +54,7 @@ jobs:
           python tests/check_project_expense_summary.py
           python tests/check_project_budget_summary.py
           python tests/check_project_plan_import.py
+          python tests/check_graphite_theme_contract.py
       - name: Desktop project live search regression
         run: python tests/check_project_live_search_desktop_contract.py
       - name: Desktop project PDF report contract
@@ -132,4 +134,4 @@ jobs:
             gh release create $tag --repo $repo --target "${{ github.sha }}" --prerelease --title "EDHOME Desktop Beta • latest" --notes "Publiczna paczka używana przez aktualizację jednym przyciskiem w EDHOME Desktop."
           }
           gh release upload $tag desktop/build/EDHOME-Desktop-Beta-Setup.exe desktop/build/EDHOME-Desktop-Beta-Windows.zip --repo $repo --clobber
-          gh release edit $tag --repo $repo --title "EDHOME Desktop Beta $env:DESKTOP_VERSION" --notes "Windows $env:DESKTOP_VERSION — Projekty: import planu CSV z podglądem czynności i zakupów."
+          gh release edit $tag --repo $repo --title "EDHOME Desktop Beta $env:DESKTOP_VERSION" --notes "Windows $env:DESKTOP_VERSION — Wygląd EDHOME: opcjonalny motyw Grafitowy · Mięta."

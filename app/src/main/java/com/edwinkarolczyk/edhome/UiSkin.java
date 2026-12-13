@@ -12,12 +12,15 @@ final class UiSkin {
     static final String NEON = "Neonowy";
     static final String NATURE = "Naturalny";
     static final String PASTEL = "Pastelowy";
+    static final String GRAPHITE = "Grafitowy · Mięta";
+    static final int GRAPHITE_TRACK=0xFF2B3946;
+    static final int GRAPHITE_YELLOW=0xFFF4BF64;
     static final String GLASS = "Szklany";
     static final String WMM = "WMM";
     static final String TRAINER = "Trener 2";
     static final String[] THEMES = {
         MODERN_LIGHT, ELEGANT_DARK, FOREST,
-        NEON, NATURE, PASTEL, GLASS, WMM, TRAINER
+        NEON, NATURE, PASTEL, GLASS, WMM, TRAINER, GRAPHITE
     };
 
     final String name;
@@ -78,6 +81,11 @@ final class UiSkin {
                 "#536D70", "#BEF4DD", "#174234", "#FFFFFF", "#F1F8F4",
                 "#DCE8E2", "#E5F6EF", "#17382C", true);
         }
+        if (GRAPHITE.equals(requested)) {
+            return new UiSkin(GRAPHITE, "#10161C", "#1A232C", "#F4F7FA",
+                "#B2BEC9", "#7DDFC4", "#10161C", "#1A232C", "#1A232C",
+                "#344351", "#17342F", "#F4F7FA", false);
+        }
         if (GLASS.equals(requested)) {
             return new UiSkin(GLASS, "#0B1D32", "#1B344C", "#F4FAFF",
                 "#B6CEDD", "#82EBDF", "#0D2432", "#274A64", "#162D48",
@@ -104,6 +112,8 @@ final class UiSkin {
         return MODERN_LIGHT.equals(name) || ELEGANT_DARK.equals(name)
             || FOREST.equals(name);
     }
+
+    boolean graphite() { return GRAPHITE.equals(name); }
 
     boolean forest() { return FOREST.equals(name); }
 
@@ -163,7 +173,7 @@ final class UiSkin {
         }
         GradientDrawable drawable = new GradientDrawable(
             GradientDrawable.Orientation.TL_BR, colors);
-        drawable.setCornerRadius(dp(context, showcase() ? 19 : 28));
+        drawable.setCornerRadius(dp(context, graphite() ? 15 : showcase() ? 19 : 28));
         drawable.setStroke(dp(context, 1), stroke);
         return drawable;
     }
@@ -223,7 +233,7 @@ final class UiSkin {
         GradientDrawable drawable = new GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
             new int[]{tint, tint});
-        drawable.setCornerRadius(dp(context, 26));
+        drawable.setCornerRadius(dp(context, graphite() ? 13 : 26));
         drawable.setStroke(dp(context, 1), outline);
         return drawable;
     }

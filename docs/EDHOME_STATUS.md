@@ -1,3 +1,10 @@
+## 2026-12-13 — Grafitowy · Mięta (Android Beta 0.8.1.183 / Desktop Beta 0.7.0.153)
+
+- Opcjonalny motyw z makiety: tło #10161C, karty #1A232C, tekst #F4F7FA, akcent #7DDFC4, pomocniczy #B2BEC9, obrysy #344351 i żółty plan #F4BF64. Krój Inter jest dostarczany lokalnie na licencji OFL.
+- Android: Ustawienia → Wygląd i kafelki → Motyw aplikacji → Grafitowy · Mięta. Szczegóły projektu mają karty Postęp i Budżet, zakładki Czynności / Podprojekty / Koszty oraz dostępne z dołu Dodaj czynność i Import CSV. Licznik i edycja pozostają na istniejących ścieżkach.
+- Windows: Ustawienia → Motyw EDHOME. Po ponownym uruchomieniu zmienia się kolorystyka i typografia pulpitowych ekranów, bez kopiowania układu telefonu.
+- Bez wymuszania motywu po aktualizacji, migracji danych lub zmian Stable.
+
 ## 2026-12-13 — Import planu (Android Beta 0.8.1.182 / Desktop Beta 0.7.0.152)
 
 - **Projekty → Import planu (CSV)** otwiera plik UTF-8 z [przykładowym nagłówkiem i danymi](examples/EDHOME-plan-przyklad.csv). Separator: średnik, daty: RRRR-MM-DD, ceny jednostkowe w PLN. Maksymalnie 200 pozycji / 256 KB.

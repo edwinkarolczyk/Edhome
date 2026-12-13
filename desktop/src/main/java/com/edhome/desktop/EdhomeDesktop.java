@@ -69,16 +69,16 @@ import java.util.zip.ZipInputStream;
 public final class EdhomeDesktop extends JFrame {
     private static final int PORT = 45823;
     private static final int PAIR_PORT = 45824;
-    private static final String DESKTOP_VERSION = "0.7.0.152";
+    private static final String DESKTOP_VERSION = "0.7.0.153";
     private static final String ANDROID_COMPAT_VERSION = "0.8.0.44";
     private static final int HUB_FIREWALL_RULE_VERSION = 2;
-    private static final Color APP_BG = new Color(16, 20, 27);
-    private static final Color APP_SURFACE = new Color(29, 35, 45);
-    private static final Color APP_SURFACE_2 = new Color(37, 44, 56);
+    private static Color APP_BG = new Color(16, 20, 27);
+    private static Color APP_SURFACE = new Color(29, 35, 45);
+    private static Color APP_SURFACE_2 = new Color(37, 44, 56);
     private static final Color APP_TASK_RUNNING_BLUE = new Color(25, 76, 132);
-    private static final Color APP_TEXT = new Color(239, 243, 247);
-    private static final Color APP_MUTED = new Color(164, 174, 188);
-    private static final Color APP_ACCENT = new Color(87, 214, 181);
+    private static Color APP_TEXT = new Color(239, 243, 247);
+    private static Color APP_MUTED = new Color(164, 174, 188);
+    private static Color APP_ACCENT = new Color(87, 214, 181);
     private static final String DESKTOP_UPDATE_URL =
         "https://github.com/edwinkarolczyk/Edhome/releases/download/"
         + "desktop-beta-latest/EDHOME-Desktop-Beta-Windows.zip";
@@ -135,6 +135,20 @@ public final class EdhomeDesktop extends JFrame {
     private boolean editingDialog;
     private final Map<String,Integer> sectionScrollY = new java.util.HashMap<>();
 
+    private static final String DESKTOP_GRAPHITE_PREF="desktopGraphiteTheme";
+    private static boolean graphiteActive;
+    private static void configureDesktopAppearance() {
+        if(!PREFS.getBoolean(DESKTOP_GRAPHITE_PREF,false))return;
+        graphiteActive=true;
+        APP_BG=DesktopGraphite.BG;
+        APP_SURFACE=DesktopGraphite.SURFACE;
+        APP_SURFACE_2=DesktopGraphite.TRACK;
+        APP_TEXT=DesktopGraphite.INK;
+        APP_MUTED=DesktopGraphite.MUTED;
+        APP_ACCENT=DesktopGraphite.MINT;
+        DesktopGraphite.install();
+    }
+
     public static void main(String[] args) {
         if (args != null) {
             for (String arg : args) {
@@ -163,6 +177,7 @@ public final class EdhomeDesktop extends JFrame {
 
         SwingUtilities.invokeLater(() -> {
             try {
+                configureDesktopAppearance();
                 new EdhomeDesktop();
             } catch (Throwable error) {
                 DesktopDiagnosticLog.error("APP_START", error);
@@ -7326,6 +7341,26 @@ public final class EdhomeDesktop extends JFrame {
         JPanel content = new JPanel();
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
         content.setBackground(APP_BG);
+
+        JPanel appearance=new RoundedPanel(APP_SURFACE,16);
+        appearance.setLayout(new FlowLayout(FlowLayout.LEFT,12,8));
+        JLabel appearanceLabel=new JLabel("Motyw EDHOME");
+        appearanceLabel.setForeground(APP_TEXT);
+        appearance.add(appearanceLabel);
+        JComboBox<String> theme=new JComboBox<>(new String[]{"Obecny wygląd","Grafitowy · Mięta"});
+        theme.setSelectedIndex(PREFS.getBoolean(DESKTOP_GRAPHITE_PREF,false)?1:0);
+        appearance.add(theme);
+        JLabel effect=new JLabel(graphiteActive?"Grafitowy jest włączony":"Obecny wygląd jest włączony");
+        effect.setForeground(APP_MUTED);
+        appearance.add(effect);
+        theme.addActionListener(event->{
+            boolean wanted=theme.getSelectedIndex()==1;
+            PREFS.putBoolean(DESKTOP_GRAPHITE_PREF,wanted);
+            effect.setText(wanted==graphiteActive?"Wybrany motyw jest włączony":
+                "Zmiana po ponownym uruchomieniu EDHOME");
+        });
+        content.add(appearance);
+        content.add(Box.createVerticalStrut(12));
 
         JPanel statusCard = new RoundedPanel(APP_SURFACE, 20);
         statusCard.setLayout(new BoxLayout(statusCard, BoxLayout.Y_AXIS));

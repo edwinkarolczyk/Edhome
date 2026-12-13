@@ -2,7 +2,7 @@ plugins {
     id 'application'
 }
 
-version = '0.7.0.152'
+version = '0.7.0.153'
 
 java {
     toolchain {
@@ -15,6 +15,7 @@ application {
 }
 
 sourceSets.main.java.srcDir rootProject.file('shared/src/main/java')
+sourceSets.main.resources.srcDir rootProject.file('shared/src/main/resources')
 
 dependencies {
     implementation 'com.google.code.gson:gson:2.11.0'

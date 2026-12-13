@@ -14,8 +14,8 @@ android {
         applicationId 'com.edwinkarolczyk.edhome'
         minSdk 22
         targetSdk 35
-        versionCode 375
-        versionName '0.8.1.182'
+        versionCode 376
+        versionName '0.8.1.183'
         buildConfigField 'boolean', 'DIAGNOSTICS_ENABLED', 'false'
         buildConfigField 'String', 'EDHOME_BETA_FEED_URL', groovy.json.JsonOutput.toJson(betaFeedUrl)
     }
@@ -59,6 +59,7 @@ android {
     }
 
     sourceSets.main.java.srcDir rootProject.file('shared/src/main/java')
+    sourceSets.main.assets.srcDir rootProject.file('shared/src/main/resources')
 
     buildFeatures { buildConfig true }
 

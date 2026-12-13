@@ -762,6 +762,9 @@ public final class MainActivity extends Activity {
     private static final int MAX_TASK_MINUTES = 600;
     private int bg, surface, ink, subdued, accent;
     private UiSkin skin;
+    private Typeface graphiteRegular,graphiteBold;
+    private LinearLayout graphiteProjectDock;
+    private final java.util.Map<Long,Integer> graphiteProjectTabs=new java.util.HashMap<>();
     private boolean homeEditMode;
     private ScrollView pageScroll;
     // Screen-local scroll: same-screen rerenders never jump to the top.
@@ -1645,6 +1648,15 @@ public final class MainActivity extends Activity {
 
     private void palette() {
         skin = UiSkin.forName(prefs.getString("theme", UiSkin.NEON));
+        if(skin.graphite()&&graphiteRegular==null) {
+            try {
+                graphiteRegular=Typeface.createFromAsset(getAssets(),"fonts/inter_regular.ttf");
+                graphiteBold=Typeface.createFromAsset(getAssets(),"fonts/inter_bold.ttf");
+            }catch(RuntimeException invalidFont) {
+                graphiteRegular=Typeface.create("sans-serif",Typeface.NORMAL);
+                graphiteBold=Typeface.create("sans-serif",Typeface.BOLD);
+            }
+        }
         bg = skin.background;
         surface = skin.surface;
         ink = skin.foreground;
@@ -1653,7 +1665,7 @@ public final class MainActivity extends Activity {
     }
 
     private GradientDrawable rounded(int color) {
-        return skin.panel(this, color, 24);
+        return skin.panel(this, color, skin.graphite()?14:24);
     }
 
     private void touchFeedback(View view) {
@@ -1738,7 +1750,9 @@ public final class MainActivity extends Activity {
         view.setTextSize(size);
         view.setTextColor(ink);
         view.setPadding(0, dp(2), 0, dp(2));
-        if (skin != null && skin.showcase()) {
+        if (skin != null && skin.graphite()) {
+            view.setTypeface(bold?graphiteBold:graphiteRegular);
+        } else if (skin != null && skin.showcase()) {
             view.setTypeface(Typeface.create(
                 bold ? "sans-serif-medium" : "sans-serif",
                 bold ? Typeface.BOLD : Typeface.NORMAL));
@@ -1760,8 +1774,8 @@ public final class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(11), dp(8), dp(11), dp(8));
-        box.setBackground(skin.panel(this, surface, 22));
-        box.setElevation(dp(2));
+        box.setBackground(skin.panel(this, surface, skin.graphite()?17:22));
+        box.setElevation(dp(skin.graphite()?0:2));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.setMargins(0, dp(3), 0, dp(3));
         body.addView(box, params);
@@ -1818,6 +1832,7 @@ public final class MainActivity extends Activity {
         Button b = new Button(this);
         b.setText(semanticText(value));
         b.setTextSize(13);
+        if(skin.graphite())b.setTypeface(graphiteBold);
         b.setAllCaps(false);
         b.setTextColor(skin.accentInk);
         b.setBackground(skin.pill(this, accent));
@@ -1856,6 +1871,12 @@ public final class MainActivity extends Activity {
         EditText input = new EditText(this);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
             | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        if(skin!=null&&skin.graphite()) {
+            input.setTypeface(graphiteRegular);
+            input.setTextColor(ink);
+            input.setHintTextColor(subdued);
+            input.setBackgroundTintList(ColorStateList.valueOf(accent));
+        }
         return input;
     }
 
@@ -2073,6 +2094,8 @@ public final class MainActivity extends Activity {
             getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         pendingProjectTaskFocusView=null;
         pendingTaskFocusView=null;
+        graphiteProjectDock=null;
+        boolean graphiteProject=skin.graphite()&&"projects".equals(screen)&&selectedProjectId>0L;
         root.removeAllViews();
         if (structuredInterfaceShell()) root.setBackground(skin.page(this));
         else root.setBackgroundColor(bg);
@@ -2101,7 +2124,7 @@ public final class MainActivity extends Activity {
             fullCalendarMonth ? 0 : dp(structuredInterfaceShell() ? 7 : 8),
             dp(pageSide), fullCalendarMonth ? 0 : dp(12));
         scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
-        LinearLayout.LayoutParams scrollParams = structuredInterfaceShell()
+        LinearLayout.LayoutParams scrollParams = (structuredInterfaceShell()||graphiteProject)
             ? new LinearLayout.LayoutParams(-1, 0, 1f)
             : new LinearLayout.LayoutParams(-1, -1);
         if (fullCalendarMonth) {
@@ -2152,7 +2175,8 @@ public final class MainActivity extends Activity {
                 default: home();
             }
         }
-        if (unlocked && !("calendar".equals(screen)
+        if(graphiteProjectDock!=null)root.addView(graphiteProjectDock);
+        else if (unlocked && !("calendar".equals(screen)
                 && "month".equals(calendarView))) {
             if (alternateHomeInterface()) addConceptBottomNavigation();
             else if (skin.showcase()) addShowcaseBottomNavigation();
@@ -5746,6 +5770,10 @@ public final class MainActivity extends Activity {
             render();
             return;
         }
+        if(skin.graphite()) {
+            renderGraphiteProject(project);
+            return;
+        }
         header(project.name);
         button(project.parentId==null?"← Wszystkie projekty":"← Projekt nadrzędny",
             ()->projectBack(project));
@@ -5821,6 +5849,308 @@ public final class MainActivity extends Activity {
         renderProjectCosts(project.id);
     }
 
+    // The global skin selects this alternative composition; the original project view remains intact.
+    private void renderGraphiteProject(ProjectStore.Project project) {
+        long id=project.id;
+        ProjectStore.Stats stats=ProjectStore.stats(db.getReadableDatabase(),id);
+        int countRemaining=stats.tasks-stats.doneTasks;
+        String next=countRemaining==0?"Nic do zrobienia":
+            countRemaining==1?"1 czynność do zrobienia":countRemaining+" czynności do zrobienia";
+
+        LinearLayout brand=graphiteRow(body,56);
+        TextView logo=graphiteAction("⌂","Start EDHOME",false,this::goHome);
+        logo.setTextSize(25);
+        logo.setTextColor(accent);
+        logo.setBackground(skin.panel(this,skin.iconBacking,11));
+        brand.addView(logo,new LinearLayout.LayoutParams(dp(36),dp(36)));
+        LinearLayout wordmark=new LinearLayout(this);
+        wordmark.setOrientation(LinearLayout.VERTICAL);
+        wordmark.setPadding(dp(10),0,dp(8),0);
+        wordmark.addView(text("EDHOME",15,true));
+        TextView version=text((BetaUpdater.isBeta()?"BETA ":"STABLE ")+BuildConfig.VERSION_NAME,10,false);
+        version.setTextColor(subdued);
+        wordmark.addView(version);
+        brand.addView(wordmark,new LinearLayout.LayoutParams(0,-2,1f));
+        TextView style=text("●  GRAFITOWY",10,true);
+        style.setTextColor(accent);
+        style.setPadding(dp(10),dp(6),dp(10),dp(6));
+        style.setBackground(skin.panel(this,surface,12));
+        brand.addView(style,new LinearLayout.LayoutParams(-2,-2));
+        graphiteLine(body);
+        LinearLayout back=graphiteRow(body,44);
+        TextView breadcrumb=graphiteAction(project.parentId==null?"‹  Projekty":"‹  Projekt nadrzędny",
+            "Cofnij do listy projektów",false,()->projectBack(project));
+        breadcrumb.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        breadcrumb.setTextColor(subdued);
+        breadcrumb.setBackgroundColor(Color.TRANSPARENT);
+        back.addView(breadcrumb,new LinearLayout.LayoutParams(-1,-1));
+
+        LinearLayout heading=graphiteRow(body,-2);
+        heading.addView(text(project.name,33,true),new LinearLayout.LayoutParams(0,-2,1f));
+        TextView menu=graphiteAction("⋯","Menu projektu",false,()->showGraphiteProjectMenu(project));
+        menu.setTextSize(22);
+        heading.addView(menu,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        LinearLayout statusRow=graphiteRow(body,43);
+        String status="done".equals(project.status)?"Zakończony":
+            "paused".equals(project.status)?"Wstrzymany":"W trakcie";
+        TextView badge=text("●  "+status,11,true);
+        badge.setPadding(dp(9),dp(5),dp(9),dp(5));
+        badge.setTextColor(accent);
+        badge.setBackground(skin.panel(this,skin.iconBacking,11));
+        statusRow.addView(badge,new LinearLayout.LayoutParams(-2,-2));
+        TextView nextLabel=text(next,12,false);
+        nextLabel.setTextColor(subdued);
+        nextLabel.setPadding(dp(10),0,0,0);
+        statusRow.addView(nextLabel,new LinearLayout.LayoutParams(0,-2,1f));
+
+        LinearLayout progress=card();
+        progress.setPadding(dp(14),dp(11),dp(14),dp(10));
+        graphiteCaption(progress,"POSTĘP PROJEKTU");
+        LinearLayout totals=graphiteRow(progress,-2);
+        totals.addView(text(stats.doneTasks+" z "+stats.tasks+" czynności",20,true),
+            new LinearLayout.LayoutParams(0,-2,1f));
+        int progressPct=stats.tasks==0?0:(int)Math.round(100.0*stats.doneTasks/stats.tasks);
+        TextView pct=text(progressPct+"%",17,true);
+        pct.setTextColor(accent);
+        totals.addView(pct,new LinearLayout.LayoutParams(-2,-2));
+        GraphiteGauge overall=new GraphiteGauge(this,accent);
+        graphiteMeter(progress,overall,6);
+        overall.fraction(progressPct/100.0,progressPct/100.0);
+        graphiteLine(progress);
+        LinearLayout metrics=graphiteRow(progress,-2);
+        LinearLayout elapsed=graphiteMetric(metrics,"Czas z licznika");
+        TextView worked=(TextView)elapsed.getChildAt(0);
+        LinearLayout remaining=graphiteMetric(metrics,"Pozostało wg planu");
+        ((TextView)remaining.getChildAt(0)).setText(projectTimeText(stats.remainingMinutes()));
+
+        LinearLayout budget=card();
+        budget.setPadding(dp(14),dp(10),dp(14),dp(10));
+        LinearLayout budgetHeading=graphiteRow(budget,-2);
+        TextView budgetTitle=text("BUDŻET PROJEKTU",10,true);
+        budgetTitle.setTextColor(subdued);
+        budgetHeading.addView(budgetTitle,new LinearLayout.LayoutParams(0,-2,1f));
+        TextView limit=text(project.budgetGrosz==null?"Brak limitu":
+            "Limit "+MoneyRules.format(project.budgetGrosz),11,false);
+        limit.setTextColor(subdued);
+        budgetHeading.addView(limit);
+        LinearLayout budgetTotals=graphiteRow(budget,-2);
+        TextView spent=text("…",21,true);
+        budgetTotals.addView(spent,new LinearLayout.LayoutParams(0,-2,1f));
+        TextView budgetBalance=text("",12,true);
+        budgetBalance.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        budgetTotals.addView(budgetBalance,new LinearLayout.LayoutParams(0,-2,1f));
+        GraphiteGauge budgetMeter=new GraphiteGauge(this,accent);
+        graphiteMeter(budget,budgetMeter,6);
+        LinearLayout budgetFooter=graphiteRow(budget,-2);
+        TextView buy=text("●  Zakupy planowane "+MoneyRules.format(stats.plannedPurchasesGrosz),11,false);
+        buy.setTextColor(UiSkin.GRAPHITE_YELLOW);
+        budgetFooter.addView(buy,new LinearLayout.LayoutParams(0,-2,1f));
+        TextView details=graphiteAction("Rozbicie ›","Rozbicie kosztów",false,()->{
+            ProjectLaborCalculator.Summary labor=ProjectStore.laborPreview(
+                db.getReadableDatabase(),id,System.currentTimeMillis());
+            com.edhome.shared.ProjectBudgetSummary value=new com.edhome.shared.ProjectBudgetSummary(
+                project.budgetGrosz,stats.spentCostGrosz,labor.costGrosz,stats.plannedPurchasesGrosz);
+            String projection=value.plannedBalanceLine(MoneyRules::format);
+            graphiteDialog().setTitle("Rozbicie kosztów")
+                .setMessage(value.breakdown(MoneyRules::format)
+                    +(projection.isEmpty()?"":"\n"+projection)
+                    +"\n\n"+com.edhome.shared.ProjectBudgetSummary.FORECAST_NOTE)
+                .setPositiveButton("OK",null).show();
+        });
+        details.setBackgroundColor(Color.TRANSPARENT);
+        budgetFooter.addView(details,new LinearLayout.LayoutParams(-2,dp(44)));
+        bindGraphiteProjectNumbers(id,project.budgetGrosz,stats,worked,spent,budgetBalance,budgetMeter);
+
+        LinearLayout tabs=graphiteRow(body,53);
+        int selected=pendingProjectTaskFocusId>0L?0:graphiteProjectTabs.getOrDefault(id,0);
+        if(pendingProjectTaskFocusId>0L)graphiteProjectTabs.put(id,0);
+        String[] tabNames={"Czynności","Podprojekty","Koszty"};
+        for(int i=0;i<tabNames.length;i++) {
+            final int tab=i;
+            LinearLayout holder=new LinearLayout(this);
+            holder.setOrientation(LinearLayout.VERTICAL);
+            TextView control=graphiteAction(tabNames[i],tabNames[i],false,()->{
+                graphiteProjectTabs.put(id,tab);
+                render();
+            });
+            control.setSelected(i==selected);
+            control.setTextColor(i==selected?accent:subdued);
+            control.setBackgroundColor(Color.TRANSPARENT);
+            holder.addView(control,new LinearLayout.LayoutParams(-1,0,1f));
+            View indicator=new View(this);
+            indicator.setBackgroundColor(i==selected?accent:skin.outline);
+            holder.addView(indicator,new LinearLayout.LayoutParams(-1,dp(2)));
+            tabs.addView(holder,new LinearLayout.LayoutParams(0,-1,1f));
+        }
+        if(selected==0) {
+            LinearLayout nextHeading=graphiteRow(body,52);
+            nextHeading.addView(text("Co dalej",21,true),new LinearLayout.LayoutParams(0,-2,1f));
+            long last=prefs.getLong("project_last_active_task_"+id,0L);
+            if(last>0L&&findProjectTask(id,last)!=null) {
+                TextView recent=graphiteAction("Ostatnia ›","Otwórz ostatnio aktywną czynność",
+                    false,()->openProjectTask(last));
+                recent.setBackgroundColor(Color.TRANSPARENT);
+                recent.setTextColor(subdued);
+                nextHeading.addView(recent,new LinearLayout.LayoutParams(-2,dp(44)));
+            }
+            renderProjectTasks(project);
+        } else if(selected==1) {
+            title("Podprojekty");
+            java.util.List<ProjectStore.Project> children=ProjectStore.children(db.getReadableDatabase(),id);
+            if(children.isEmpty())note("Nie ma jeszcze podprojektów.");
+            for(ProjectStore.Project child:children)renderProjectSummaryCard(child);
+            button("+ Podprojekt",()->showProjectEditor(id));
+        } else {
+            renderProjectCosts(id);
+            button("+ Koszt / zakup",()->showProjectCostDialog(id));
+            renderProjectResources(id);
+            button("+ Rzecz / Pudełko",()->showProjectResourcePicker(id));
+        }
+
+        graphiteProjectDock=new LinearLayout(this);
+        graphiteProjectDock.setOrientation(LinearLayout.HORIZONTAL);
+        graphiteProjectDock.setPadding(dp(16),dp(8),dp(16),dp(9));
+        graphiteProjectDock.setBackgroundColor(bg);
+        TextView add=graphiteAction("+ Dodaj czynność","Dodaj czynność",true,()->{
+            taskEditorProjectPreset=id;
+            editTask(null,"","","once",1);
+        });
+        graphiteProjectDock.addView(add,new LinearLayout.LayoutParams(0,dp(48),1.6f));
+        TextView csv=graphiteAction("Import CSV","Import planu z CSV",false,()->pickProjectPlan(id));
+        LinearLayout.LayoutParams importSize=new LinearLayout.LayoutParams(0,dp(48),1f);
+        importSize.setMargins(dp(8),0,0,0);
+        graphiteProjectDock.addView(csv,importSize);
+    }
+
+    private void bindGraphiteProjectNumbers(long id,Long limit,ProjectStore.Stats stats,
+            TextView worked,TextView spent,TextView balance,GraphiteGauge meter) {
+        Runnable refresh=new Runnable() {
+            @Override public void run() {
+                if(!worked.isAttachedToWindow()||isFinishing()||isDestroyed()||db==null)return;
+                try {
+                    ProjectLaborCalculator.Summary labor=ProjectStore.laborPreview(
+                        db.getReadableDatabase(),id,System.currentTimeMillis());
+                    worked.setText(projectTimeText((int)Math.min(Integer.MAX_VALUE,
+                        labor.elapsedMillis/60000L)));
+                    com.edhome.shared.ProjectBudgetSummary result=new com.edhome.shared.ProjectBudgetSummary(
+                        limit,stats.spentCostGrosz,labor.costGrosz,stats.plannedPurchasesGrosz);
+                    spent.setText(MoneyRules.format(result.currentTotal));
+                    String remaining=result.currentBalanceLine(MoneyRules::format);
+                    String after=result.plannedPurchases>0L&&result.remainingWithPurchases!=null
+                        &&result.remainingWithPurchases<0L&&result.remainingNow>=0L
+                        ?result.plannedBalanceLine(MoneyRules::format):"";
+                    balance.setText(after.isEmpty()?remaining:after);
+                    balance.setTextColor(!after.isEmpty()||result.remainingNow!=null&&result.remainingNow<0L
+                        ?projectTimeRed():accent);
+                    meter.setVisibility(result.hasBar()?View.VISIBLE:View.GONE);
+                    meter.fraction(result.usedFraction(),result.withPurchasesFraction());
+                    if(labor.activeSessions>0)worked.postDelayed(this,1000L);
+                }catch(RuntimeException invalid) {
+                    worked.setText("—");
+                    spent.setText("Niedostępny");
+                    meter.setVisibility(View.GONE);
+                }
+            }
+        };
+        worked.post(refresh);
+    }
+
+    private void showGraphiteProjectMenu(ProjectStore.Project project) {
+        long id=project.id;
+        String[] labels={"Szukaj w projekcie","Raport PDF","Zmień status","Edytuj projekt",
+            "Czynności seryjnie","Ustaw kolejność czynności","Zaproponuj terminy",
+            "Dodaj podprojekt","Dodaj koszt / zakup","Przypisz rzecz / pudełko"};
+        Runnable[] actions={()->showGraphiteProjectSearch(id),()->shareProjectReport(id),
+            ()->showProjectStatusDialog(id),()->editProject(id),()->showProjectQuickTasks(id),
+            ()->showProjectTaskSortPicker(id),()->showProjectPlanSuggestions(id),
+            ()->showProjectEditor(id),()->showProjectCostDialog(id),()->showProjectResourcePicker(id)};
+        graphiteDialog().setTitle("Projekt · "+project.name)
+            .setItems(labels,(dialog,index)->actions[index].run())
+            .setNegativeButton("Zamknij",null).show();
+    }
+
+    private void showGraphiteProjectSearch(long id) {
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16),dp(6),dp(16),dp(10));
+        EditText query=newTextInput();
+        query.setHint("Czynności, zakupy, materiały…");
+        query.setSingleLine(true);
+        box.addView(query);
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout results=new LinearLayout(this);
+        results.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(results);
+        box.addView(scroll,new LinearLayout.LayoutParams(-1,dp(230)));
+        AlertDialog dialog=graphiteDialog().setTitle("Szukaj w projekcie").setView(box)
+            .setNegativeButton("Zamknij",null).create();
+        query.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value,int start,int count,int after) {}
+            @Override public void onTextChanged(CharSequence value,int start,int before,int count) {
+                renderProjectSearchResults(id,value.toString(),results,dialog::dismiss);
+            }
+            @Override public void afterTextChanged(android.text.Editable value) {}
+        });
+        dialog.show();
+    }
+
+    private AlertDialog.Builder graphiteDialog() {
+        return new AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert);
+    }
+
+    private TextView graphiteAction(String label,String accessibility,boolean primary,Runnable action) {
+        TextView button=text(label,13,true);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(7),dp(3),dp(7),dp(3));
+        button.setTextColor(primary?skin.accentInk:ink);
+        button.setBackground(skin.panel(this,primary?accent:surface,13));
+        button.setContentDescription(accessibility);
+        button.setMinHeight(dp(44));
+        button.setFocusable(true);
+        button.setOnClickListener(v->action.run());
+        touchFeedback(button);
+        return button;
+    }
+
+    private LinearLayout graphiteRow(LinearLayout parent,int height) {
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        parent.addView(row,new LinearLayout.LayoutParams(-1,height<0?-2:dp(height)));
+        return row;
+    }
+
+    private void graphiteLine(LinearLayout parent) {
+        View divider=new View(this);
+        divider.setBackgroundColor(skin.outline);
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,dp(1));
+        size.setMargins(0,dp(3),0,dp(4));
+        parent.addView(divider,size);
+    }
+
+    private void graphiteCaption(LinearLayout parent,String name) {
+        TextView label=text(name,10,true);
+        label.setTextColor(subdued);
+        parent.addView(label);
+    }
+
+    private LinearLayout graphiteMetric(LinearLayout parent,String caption) {
+        LinearLayout column=new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.addView(text("…",15,true));
+        TextView info=text(caption,11,false);
+        info.setTextColor(subdued);
+        column.addView(info);
+        parent.addView(column,new LinearLayout.LayoutParams(0,-2,1f));
+        return column;
+    }
+
+    private void graphiteMeter(LinearLayout parent,GraphiteGauge gauge,int height) {
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,dp(height));
+        size.setMargins(0,dp(5),0,dp(6));
+        parent.addView(gauge,size);
+    }
+
     /** Wyszukiwanie na żywo ograniczone do projektu i jego podprojektów. */
     private void addProjectSearch(long projectId) {
         EditText query=newTextInput();
@@ -5880,6 +6210,11 @@ public final class MainActivity extends Activity {
 
     private void renderProjectSearchResults(long projectId,String raw,
             LinearLayout target) {
+        renderProjectSearchResults(projectId,raw,target,null);
+    }
+
+    private void renderProjectSearchResults(long projectId,String raw,
+            LinearLayout target,Runnable closeSearch) {
         target.removeAllViews();
         String q=raw==null?"":raw.trim().toLowerCase(java.util.Locale.ROOT);
         if(q.isEmpty())return;
@@ -5896,7 +6231,9 @@ public final class MainActivity extends Activity {
                 if(hay.contains(q)) {
                     smallButton(target,"Czynność • "+task.title
                         +(task.dueDate.isEmpty()?"":" • "+task.dueDate),
-                        ()->openProjectTask(task.id));
+                        closeSearch==null?()->openProjectTask(task.id):()->{
+                            closeSearch.run();openProjectTask(task.id);
+                        });
                     found++;
                 }
             }
@@ -6815,13 +7152,14 @@ public final class MainActivity extends Activity {
     }
 
     private void renderProjectTasks(ProjectStore.Project project) {
-        title("Czynności");
+        if(!skin.graphite())title("Czynności");
         final String sortMode=projectTaskSortMode(project.id);
         LinearLayout sortRow=compactActionRow();
         int sortIndex=java.util.Arrays.asList(PROJECT_TASK_SORT_VALUES)
             .indexOf(sortMode);
         compactAction(sortRow,"Sortuj: "+PROJECT_TASK_SORT_LABELS[
             Math.max(0,sortIndex)],()->showProjectTaskSortPicker(project.id));
+        if(skin.graphite())sortRow.setVisibility(View.GONE);
         if("manual".equals(sortMode))
             note("Przytrzymaj i przeciągnij czynność w obrębie tej samej grupy.");
         java.util.List<ProjectStore.TaskItem> items=ProjectStore.displayTasks(
@@ -6928,15 +7266,27 @@ public final class MainActivity extends Activity {
                 miniParams.setMargins(dp(3),0,0,0);
                 taskHeader.addView(projectTaskThumbnailView(taskId,slot),miniParams);
             }
-            TextView expandIcon=text(expanded?"▾":"▸",20,true);
+            TextView expandIcon=skin.graphite()
+                ?text(expanded?"Zwiń":"Otwórz",11,true):text(expanded?"▾":"▸",20,true);
+            if(skin.graphite()) {
+                expandIcon.setBackground(skin.panel(this,skin.iconBacking,11));
+                expandIcon.setTextColor(accent);
+            }
             expandIcon.setGravity(Gravity.CENTER);
             expandIcon.setContentDescription(
                 expanded?"Zwiń szczegóły czynności":"Rozwiń szczegóły czynności");
-            taskHeader.addView(expandIcon,new LinearLayout.LayoutParams(dp(30),dp(38)));
+            LinearLayout.LayoutParams expandSize=new LinearLayout.LayoutParams(
+                dp(skin.graphite()?63:30),dp(38));
+            if(skin.graphite())expandSize.setMargins(dp(4),0,0,0);
+            taskHeader.addView(expandIcon,expandSize);
             Runnable toggle=()->{
                 prefs.edit().putLong(expandedKey,expanded?0L:taskId).apply();
                 render();
             };
+            if(skin.graphite()) {
+                expandIcon.setOnClickListener(v->toggle.run());
+                expandIcon.setFocusable(true);
+            }
             taskHeader.setOnClickListener(v->toggle.run());
             box.setOnClickListener(v->toggle.run());
             box.setClickable(true);
@@ -8277,6 +8627,7 @@ public final class MainActivity extends Activity {
 
     private void smallButton(LinearLayout container, String label, Runnable action) {
         Button b = new Button(this);
+        if(skin.graphite())b.setTypeface(graphiteBold);
         b.setText(semanticText(label));
         b.setAllCaps(false);
         b.setTextSize(12);
@@ -24440,6 +24791,8 @@ public final class MainActivity extends Activity {
         int currentTheme=java.util.Arrays.asList(UiSkin.THEMES).indexOf(skin.name);
         themeChoice.setSelection(Math.max(0,currentTheme));
         appearance.addView(text("Motyw aplikacji",14,true));
+        appearance.addView(text("Grafitowy · Mięta zmienia wygląd całej aplikacji. "
+            +"W Projektach włącza też widok z zakładkami.",12,false));
         appearance.addView(themeChoice,new LinearLayout.LayoutParams(-1,dp(52)));
         smallButton(appearance,"Zastosuj motyw",()->{
             int choice=themeChoice.getSelectedItemPosition();

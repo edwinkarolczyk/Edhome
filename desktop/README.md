@@ -37,7 +37,7 @@ Funkcja może mieć inną formę na PC i telefonie, jeżeli rezultat danych i re
 
 Pipeline wydania uruchamia `EDHOME-Desktop-Beta.exe --smoke-test` z gotowego app-image przed utworzeniem i publikacją instalatora, aby wykryć problemy z uruchomieniem JVM.
 
-## Aktualny stan Desktop — 0.7.0.152
+## Aktualny stan Desktop — 0.7.0.153
 
 - LAN: ponowienie zapisu po utraconej odpowiedzi potwierdza już zapisane zmiany. Rzeczywista rozbieżność nadal wymaga uzgodnienia.
 
