@@ -21,7 +21,7 @@ assert "100.0*stats.doneTasks/stats.tasks" in body
 assert "pendingProjectTaskFocusId>0L?0:" in body
 assert "labor.elapsedMillis/60000L" in main and "projectTimeText(stats.remainingMinutes())" in body
 assert "renderProjectTasks(project)" in body and "renderProjectCosts(id)" in body
-assert "Import CSV" in body and "pickProjectPlan(id)" in body
+assert "Import CSV" in body and "chooseProjectPlanSource(id)" in body
 assert "graphiteProjectDock!=null)root.addView(graphiteProjectDock)" in main
 menu=main.split("private void showGraphiteProjectMenu",1)[1].split("private void showGraphiteProjectSearch",1)[0]
 assert all(x in menu for x in ("shareProjectReport","showProjectStatusDialog","editProject","showProjectPlanSuggestions","showProjectTaskSortPicker"))

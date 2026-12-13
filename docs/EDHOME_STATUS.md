@@ -1,3 +1,9 @@
+## 2026-12-13 — Import projektu ze schowka (Android Beta 0.8.1.184)
+
+- **Import planu (CSV)**: wybór pliku, wklejenie tekstu albo skopiowanie wzoru. Tekst z czatu i plik prowadzą do tego samego podglądu **Czynności / Zakupy**; nic nie jest zapisywane przed zatwierdzeniem.
+- Czytelniejszy komunikat po wybraniu arkusza XLSX, zdjęcia, PDF lub pliku przekraczającego limit. Limit 256 KB i 200 pozycji pozostaje.
+- Zmiana na Androidzie, Windows i Stable bez zmian.
+
 ## 2026-12-13 — Grafitowy · Mięta (Android Beta 0.8.1.183 / Desktop Beta 0.7.0.153)
 
 - Opcjonalny motyw z makiety: tło #10161C, karty #1A232C, tekst #F4F7FA, akcent #7DDFC4, pomocniczy #B2BEC9, obrysy #344351 i żółty plan #F4BF64. Krój Inter jest dostarczany lokalnie na licencji OFL.

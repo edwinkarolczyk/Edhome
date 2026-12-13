@@ -387,6 +387,7 @@ jobs:
           python3 tests/check_project_expense_summary.py
           python3 tests/check_project_budget_summary.py
           python3 tests/check_project_plan_import.py
+          python3 tests/check_project_plan_text.py
           python3 tests/check_graphite_theme_contract.py
       - name: Project task duplicate warning contract
         run: python3 tests/check_project_task_duplicate_contract.py

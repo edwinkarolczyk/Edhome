@@ -5662,11 +5662,78 @@ public final class MainActivity extends Activity {
         return android.text.TextUtils.join(" → ",names);
     }
 
+    private void chooseProjectPlanSource(long projectId) {
+        AlertDialog.Builder chooser=skin.graphite()?graphiteDialog():new AlertDialog.Builder(this);
+        chooser.setTitle("Import planu (CSV)")
+            .setItems(new String[]{"Wybierz plik CSV","Wklej tekst CSV","Skopiuj wzór CSV"},
+                (dialog,index)->{
+                    if(index==0)pickProjectPlan(projectId);
+                    else if(index==1)showProjectPlanPaste(projectId);
+                    else {
+                        ClipboardManager clipboard=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                        if(clipboard==null) {alert("Schowek jest niedostępny.");return;}
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Wzór planu EDHOME",ProjectPlanText.EXAMPLE));
+                        android.widget.Toast.makeText(this,"Skopiowano wzór CSV",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                })
+            .setNegativeButton("Anuluj",null).show();
+    }
+
+    private void showProjectPlanPaste(long projectId) {
+        LinearLayout form=new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(16),dp(8),dp(16),0);
+        EditText input=newTextInput();
+        input.setHint("Wklej CSV razem z nagłówkiem");
+        input.setTextColor(inkForProjectPaste());
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+            |android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            |android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setGravity(Gravity.TOP|Gravity.START);
+        input.setMinLines(4);
+        input.setMaxLines(8);
+        Button paste=new Button(this);
+        paste.setAllCaps(false);
+        paste.setText("Wklej ze schowka");
+        form.addView(paste);
+        form.addView(input,new LinearLayout.LayoutParams(-1,-2));
+        paste.setOnClickListener(v->{
+            ClipboardManager clipboard=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            ClipData clip=clipboard==null?null:clipboard.getPrimaryClip();
+            CharSequence plain=clip==null||clip.getItemCount()==0?null:clip.getItemAt(0).getText();
+            if(plain==null||plain.length()==0) {
+                input.setError("Skopiuj tekst CSV, nie zdjęcie ani link do pliku.");return;
+            }
+            if(ProjectPlanText.tooLong(plain)) {
+                input.setError("Tekst przekracza 256 KB. Podziel plan na mniejsze części.");return;
+            }
+            input.setText(plain.toString());
+            input.setSelection(input.length());
+        });
+        AlertDialog.Builder builder=skin.graphite()?graphiteDialog():new AlertDialog.Builder(this);
+        AlertDialog review=builder.setTitle("Wklej tekst CSV").setView(form)
+            .setNegativeButton("Anuluj",null).setPositiveButton("Pokaż podgląd",null).create();
+        review.setOnShowListener(x->review.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try {
+                java.util.List<com.edhome.shared.ProjectPlanImport.Row> rows=
+                    ProjectPlanText.pasted(input.getText().toString());
+                review.dismiss();
+                showProjectPlanPreview(projectId,rows);
+            }catch(IllegalArgumentException invalid) {input.setError(invalid.getMessage());}
+        }));
+        review.show();
+    }
+
+    private int inkForProjectPaste() { return skin.graphite()?ink:0xFF20252B; }
+
     private void pickProjectPlan(long projectId) {
         Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);
         picker.addCategory(Intent.CATEGORY_OPENABLE);
         // File providers disagree on the MIME type for Excel-compatible CSV.
         picker.setType("*/*");
+        picker.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"text/csv","text/plain",
+            "application/csv","application/vnd.ms-excel","application/octet-stream"});
         pendingPlanProjectId=projectId;
         try {startActivityForResult(picker,IMPORT_PROJECT_PLAN_CSV);}
         catch(RuntimeException unavailable) {
@@ -5691,26 +5758,30 @@ public final class MainActivity extends Activity {
     private void viewProjectPlan(long projectId,Uri uri) {
         new Thread(()->{
             try(java.io.InputStream input=getContentResolver().openInputStream(uri)) {
-                java.util.List<com.edhome.shared.ProjectPlanImport.Row> rows=
-                    com.edhome.shared.ProjectPlanImport.load(input);
-                runOnLiveUi(()->{
-                    if(isFinishing()||isDestroyed()||db==null)return;
-                    SQLiteDatabase database=db.getReadableDatabase();
-                    ProjectStore.Project project=ProjectStore.find(database,projectId);
-                    if(project==null) {alert("Projekt już nie istnieje.");return;}
-                    long root=ProjectStore.rootProjectId(database,projectId);
-                    new ProjectPlanImportDialog(this,project.name,rows,
-                        androidProjectPlanKeys(database,root,true),androidProjectPlanKeys(database,root,false),
-                        selected->commitProjectPlan(projectId,selected));
-                });
+                java.util.List<com.edhome.shared.ProjectPlanImport.Row> rows=ProjectPlanText.file(input);
+                runOnLiveUi(()->showProjectPlanPreview(projectId,rows));
             }catch(Exception invalid) {
                 runOnLiveUi(()->{
-                    if(!isFinishing()&&!isDestroyed())
-                        alert(invalid instanceof IllegalArgumentException?invalid.getMessage():
-                            "Nie udało się odczytać pliku. Wybierz CSV UTF-8.");
+                    String message=invalid instanceof IllegalArgumentException?invalid.getMessage():
+                        "Nie udało się odczytać pliku. Wybierz CSV UTF-8.";
+                    if(message!=null&&message.contains("256 KB"))
+                        message+=" Wybierz właściwy plik CSV lub użyj opcji „Wklej tekst CSV”.";
+                    alert(message);
                 });
             }
         },"edhome-project-plan").start();
+    }
+
+    private void showProjectPlanPreview(long projectId,
+            java.util.List<com.edhome.shared.ProjectPlanImport.Row> rows) {
+        if(isFinishing()||isDestroyed()||db==null)return;
+        SQLiteDatabase database=db.getReadableDatabase();
+        ProjectStore.Project project=ProjectStore.find(database,projectId);
+        if(project==null) {alert("Projekt już nie istnieje.");return;}
+        long root=ProjectStore.rootProjectId(database,projectId);
+        new ProjectPlanImportDialog(this,project.name,rows,
+            androidProjectPlanKeys(database,root,true),androidProjectPlanKeys(database,root,false),
+            selected->commitProjectPlan(projectId,selected));
     }
 
     private void commitProjectPlan(long projectId,
@@ -5829,7 +5900,7 @@ public final class MainActivity extends Activity {
             ()->showProjectResourcePicker(project.id));
         compactAction(actions2,"+ Koszt / zakup",
             ()->showProjectCostDialog(project.id));
-        button("Import planu (CSV)",()->pickProjectPlan(project.id));
+        button("Import planu (CSV)",()->chooseProjectPlanSource(project.id));
         button("Zaproponuj terminy projektu",()->showProjectPlanSuggestions(project.id));
         button("+ Pełna czynność",()->{
             taskEditorProjectPreset=project.id;
@@ -6016,7 +6087,7 @@ public final class MainActivity extends Activity {
             editTask(null,"","","once",1);
         });
         graphiteProjectDock.addView(add,new LinearLayout.LayoutParams(0,dp(48),1.6f));
-        TextView csv=graphiteAction("Import CSV","Import planu z CSV",false,()->pickProjectPlan(id));
+        TextView csv=graphiteAction("Import CSV","Import planu z CSV",false,()->chooseProjectPlanSource(id));
         LinearLayout.LayoutParams importSize=new LinearLayout.LayoutParams(0,dp(48),1f);
         importSize.setMargins(dp(8),0,0,0);
         graphiteProjectDock.addView(csv,importSize);
