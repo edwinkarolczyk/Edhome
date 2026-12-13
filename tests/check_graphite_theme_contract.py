@@ -25,6 +25,15 @@ assert "Import CSV" in body and "chooseProjectPlanSource(id)" in body
 assert "graphiteProjectDock!=null)root.addView(graphiteProjectDock)" in main
 menu=main.split("private void showGraphiteProjectMenu",1)[1].split("private void showGraphiteProjectSearch",1)[0]
 assert all(x in menu for x in ("shareProjectReport","showProjectStatusDialog","editProject","showProjectPlanSuggestions","showProjectTaskSortPicker"))
+assert 'costsSelected=selected==2' in body and '+ Dodaj koszt' in body
+assert 'showProjectCostDialog(id)' in body
+cost=main.split("private void renderCompactGraphiteCost(",1)[1].split("private void showProjectPlanSuggestions",1)[0]
+assert 'if(skin.graphite()) {\n                    renderCompactGraphiteCost(' in cost
+assert all(x in cost for x in ('MoneyRules.format(total)','MoneyRules.format(price)',
+    'changeProjectCostQuantity(id,-1000L)','editProjectCostQuantity(id,qty,unit)',
+    'changeProjectCostQuantity(id,1000L)','action.setMinHeight(dp(48))',
+    'setSingleChoiceItems(actions,selected','Pokaż notatkę','setTitle("Usunąć pozycję?")'))
+assert cost.index('setPositiveButton("Usuń"') < cost.index('.delete("project_costs"')
 fonts=root/"shared/src/main/resources/fonts"
 assert all((fonts/(name+".ttf")).read_bytes()[:4]==b"\x00\x01\x00\x00" for name in ("inter_regular","inter_bold"))
 assert "SIL OPEN FONT LICENSE" in (fonts/"inter_OFL.txt").read_text(encoding="utf-8")

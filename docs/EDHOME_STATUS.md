@@ -1,3 +1,9 @@
+## 2026-12-13 — Kompaktowe koszty projektu (Android Beta 0.8.1.185)
+
+- W motywie Grafitowy · Mięta w zakładce Koszty krótsze karty pokazują nazwę, status, cenę jednostkową i sumę. Ilość zmienia się przyciskami − / + lub po stuknięciu wartości.
+- Status, notatka i usuwanie z potwierdzeniem pod ⋯. Na dole zakładki Koszty jest „Dodaj koszt” i nadal „Import CSV”.
+- Bez zmian w obliczeniach, bazie danych, widoku klasycznym, Windows i Stable.
+
 ## 2026-12-13 — Import projektu ze schowka (Android Beta 0.8.1.184)
 
 - **Import planu (CSV)**: wybór pliku, wklejenie tekstu albo skopiowanie wzoru. Tekst z czatu i plik prowadzą do tego samego podglądu **Czynności / Zakupy**; nic nie jest zapisywane przed zatwierdzeniem.

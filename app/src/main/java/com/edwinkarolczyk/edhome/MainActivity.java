@@ -6073,7 +6073,6 @@ public final class MainActivity extends Activity {
             button("+ Podprojekt",()->showProjectEditor(id));
         } else {
             renderProjectCosts(id);
-            button("+ Koszt / zakup",()->showProjectCostDialog(id));
             renderProjectResources(id);
             button("+ Rzecz / Pudełko",()->showProjectResourcePicker(id));
         }
@@ -6082,10 +6081,16 @@ public final class MainActivity extends Activity {
         graphiteProjectDock.setOrientation(LinearLayout.HORIZONTAL);
         graphiteProjectDock.setPadding(dp(16),dp(8),dp(16),dp(9));
         graphiteProjectDock.setBackgroundColor(bg);
-        TextView add=graphiteAction("+ Dodaj czynność","Dodaj czynność",true,()->{
-            taskEditorProjectPreset=id;
-            editTask(null,"","","once",1);
-        });
+        boolean costsSelected=selected==2;
+        TextView add=graphiteAction(costsSelected?"+ Dodaj koszt":"+ Dodaj czynność",
+            costsSelected?"Dodaj koszt lub zakup":"Dodaj czynność",true,()->{
+                if(costsSelected) {
+                    showProjectCostDialog(id);
+                } else {
+                    taskEditorProjectPreset=id;
+                    editTask(null,"","","once",1);
+                }
+            });
         graphiteProjectDock.addView(add,new LinearLayout.LayoutParams(0,dp(48),1.6f));
         TextView csv=graphiteAction("Import CSV","Import planu z CSV",false,()->chooseProjectPlanSource(id));
         LinearLayout.LayoutParams importSize=new LinearLayout.LayoutParams(0,dp(48),1f);
@@ -8276,8 +8281,92 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
+    private void renderCompactGraphiteCost(long id,String name,long qty,String unit,
+            long price,long total,String status,String noteValue) {
+        LinearLayout box=card();
+        box.setPadding(dp(10),dp(1),dp(5),dp(2));
+        LinearLayout heading=graphiteRow(box,-2);
+
+        LinearLayout info=new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setPadding(0,dp(5),dp(6),dp(3));
+        heading.addView(info,new LinearLayout.LayoutParams(0,-2,1f));
+        info.addView(text(name,15,true));
+        String statusLabel="planned".equals(status)?"Planowane":
+            "bought".equals(status)?"Kupione":"Zapłacone";
+        TextView details=text(statusLabel+" · "+MoneyRules.format(price)+"/"+unit,11,false);
+        details.setTextColor("planned".equals(status)?UiSkin.GRAPHITE_YELLOW:subdued);
+        info.addView(details);
+
+        TextView sum=text(MoneyRules.format(total),14,true);
+        sum.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        sum.setMaxWidth(dp(125));
+        sum.setContentDescription("Suma: "+MoneyRules.format(total));
+        heading.addView(sum,new LinearLayout.LayoutParams(-2,-2));
+        TextView menu=graphiteAction("⋯","Opcje pozycji "+name,false,
+            ()->showGraphiteCostOptions(id,name,status,noteValue));
+        menu.setTextSize(20);
+        menu.setBackgroundColor(Color.TRANSPARENT);
+        heading.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(48)));
+
+        LinearLayout qtyRow=graphiteRow(box,-2);
+        LinearLayout stepper=new LinearLayout(this);
+        stepper.setOrientation(LinearLayout.HORIZONTAL);
+        stepper.setGravity(Gravity.CENTER_VERTICAL);
+        stepper.setBackground(skin.panel(this,surface,10));
+        qtyRow.addView(stepper,new LinearLayout.LayoutParams(-2,-2));
+        String qtyLabel=java.math.BigDecimal.valueOf(qty,3)
+            .stripTrailingZeros().toPlainString().replace('.',',')+" "+unit;
+        TextView minus=graphiteAction("−","Zmniejsz ilość: "+name,false,
+            ()->changeProjectCostQuantity(id,-1000L));
+        TextView quantity=graphiteAction(qtyLabel,"Edytuj ilość: "+name+", "+qtyLabel,false,
+            ()->editProjectCostQuantity(id,qty,unit));
+        TextView plus=graphiteAction("+","Zwiększ ilość: "+name,false,
+            ()->changeProjectCostQuantity(id,1000L));
+        for(TextView action:new TextView[]{minus,quantity,plus}) {
+            action.setMinHeight(dp(48));
+            action.setBackgroundColor(Color.TRANSPARENT);
+        }
+        quantity.setMinWidth(dp(54));
+        quantity.setMaxWidth(dp(124));
+        stepper.addView(minus,new LinearLayout.LayoutParams(dp(48),-2));
+        stepper.addView(quantity,new LinearLayout.LayoutParams(-2,-2));
+        stepper.addView(plus,new LinearLayout.LayoutParams(dp(48),-2));
+    }
+
+    private void showGraphiteCostOptions(long id,String name,String status,String noteValue) {
+        String[] statuses={"planned","bought","paid"};
+        String[] actions=noteValue==null||noteValue.isEmpty()
+            ?new String[]{"Planowane","Kupione","Zapłacone","Usuń pozycję…"}
+            :new String[]{"Planowane","Kupione","Zapłacone","Usuń pozycję…","Pokaż notatkę"};
+        int selected="planned".equals(status)?0:"bought".equals(status)?1:2;
+        graphiteDialog().setTitle(name)
+            .setSingleChoiceItems(actions,selected,(d,which)->{
+                d.dismiss();
+                if(which<statuses.length) {
+                    if(which!=selected) {
+                        ProjectStore.setCostStatus(db.getWritableDatabase(),id,statuses[which]);
+                        render();
+                    }
+                } else if(which==statuses.length) {
+                    graphiteDialog().setTitle("Usunąć pozycję?")
+                        .setMessage(name)
+                        .setNegativeButton("Anuluj",null)
+                        .setPositiveButton("Usuń",(confirm,button)->{
+                            db.getWritableDatabase().delete("project_costs","id=?",
+                                new String[]{Long.toString(id)});
+                            render();
+                        }).show();
+                } else {
+                    graphiteDialog().setTitle("Notatka · "+name).setMessage(noteValue)
+                        .setPositiveButton("OK",null).show();
+                }
+            }).setNegativeButton("Zamknij",null).show();
+    }
+
     private void renderProjectCosts(long projectId) {
-        title("Koszty i zakupy");
+        if(skin.graphite())body.addView(text("Koszty i zakupy",19,true));
+        else title("Koszty i zakupy");
         int count=0;
         try(Cursor c=db.getReadableDatabase().rawQuery(
                 "SELECT id,name,qty_milli,unit,unit_price_grosz,status,note "
@@ -8296,6 +8385,10 @@ public final class MainActivity extends Activity {
                     .multiply(java.math.BigDecimal.valueOf(price))
                     .divide(java.math.BigDecimal.valueOf(1000),0,
                         java.math.RoundingMode.HALF_UP).longValueExact();
+                if(skin.graphite()) {
+                    renderCompactGraphiteCost(costId,name,qty,unit,price,total,status,noteValue);
+                    continue;
+                }
                 LinearLayout box=card();
                 box.addView(text(name,16,true));
                 box.addView(text(java.math.BigDecimal.valueOf(qty)
