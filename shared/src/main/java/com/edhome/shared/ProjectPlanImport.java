@@ -126,7 +126,7 @@ public final class ProjectPlanImport {
         }
 
         public String error() {
-            if(name().isEmpty()||name().length()>160||name().chars().anyMatch(Character::isISOControl))
+            if(name().isEmpty()||name().length()>160||hasControl(name()))
                 return "Podaj nazwę, maksymalnie 160 znaków.";
             if(task) {
                 if(!Arrays.asList(fields).subList(4,8).stream().allMatch(x->x.trim().isEmpty()))
@@ -141,7 +141,7 @@ public final class ProjectPlanImport {
                 if(!date().isEmpty()||!value(3).isEmpty())return "Termin i minuty są polami czynności.";
                 try {if(quantity()<=0||quantity()>1_000_000_000L)return "Nieprawidłowa ilość.";}
                 catch(RuntimeException invalid) {return "Podaj ilość, np. 1,25 (do 3 miejsc po przecinku).";}
-                if(unit().length()>24||unit().chars().anyMatch(Character::isISOControl))
+                if(unit().length()>24||hasControl(unit()))
                     return "Jednostka może mieć do 24 znaków.";
                 try {if(price()<0||price()>100_000_000_000L)return "Nieprawidłowa cena.";}
                 catch(RuntimeException invalid) {return "Podaj cenę, np. 12,50 (do 2 miejsc po przecinku).";}
@@ -162,6 +162,11 @@ public final class ProjectPlanImport {
     public static String key(String s) {
         return Normalizer.normalize(s.toLowerCase(Locale.ROOT).replace('ł','l'),Normalizer.Form.NFD)
             .replaceAll("\\p{M}+", "").trim().replaceAll("\\s+", " ");
+    }
+
+    private static boolean hasControl(String text) {
+        for(int i=0;i<text.length();i++)if(Character.isISOControl(text.charAt(i)))return true;
+        return false;
     }
 
     private static long fixed(String s,int scale) {
