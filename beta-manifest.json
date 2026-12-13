@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 379,
-  "versionName": "0.8.1.186",
-  "changelog": "EDHOME Beta 0.8.1.186 — Po wykonaniu wszystkich czynności projekt pokazuje „Prace ukończone” i wskazuje planowane zakupy, otwarte podprojekty lub aktywny licznik, które blokują automatyczne zamknięcie. Bez blokad aktywny projekt zmienia status na „Zakończony”. Zakupy „Kupione” i „Zapłacone” nie blokują zamknięcia. Puste projekty i projekty wstrzymane nie zamykają się same. Przy pierwszym wejściu w Projekty po aktualizacji sprawdzane są także istniejące projekty. Ręczna zmiana statusu i cofnięcie wykonania nadal działają. Bez migracji danych, zmian Windows i Stable. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.186/edhome-beta.apk",
-  "sha256": "b2a0678bd39267914df6dfd48ad1de4880a3e079ac8e86206f7c4328353f0d07"
+  "versionCode": 380,
+  "versionName": "0.8.1.187",
+  "changelog": "EDHOME Beta 0.8.1.187 — Opcjonalny motyw z czystym czarnym tłem, białym tekstem i przyciskami, szarymi kartami i stonowanymi dodatkami. Android wyświetla grafiki kafelków w odcieniach szarości bez modyfikowania plików i zachowuje zakładki Projektów. Android: Ustawienia → Wygląd i kafelki → Motyw aplikacji → Czarno-biały → Zastosuj motyw. Windows: Ustawienia → Motyw EDHOME → Czarno-biały i pełne ponowne uruchomienie. Grafitowy · Mięta, pozostałe motywy, dane i kolory ważnych stanów pozostają dostępne. Bez migracji danych i zmian Stable. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.187/edhome-beta.apk",
+  "sha256": "241912fe5a3f5f2af8569c4a0f3ef98edb8b71420e56eff381fc8b5306f607e9"
 }
