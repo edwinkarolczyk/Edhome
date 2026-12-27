@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 384,
-  "versionName": "0.8.1.191",
-  "changelog": "EDHOME Beta 0.8.1.191 — Plan domu / posesji → Dom i Sterownia 3D: obrót i zbliżenie poglądowego domu, przełączniki dachu i instalacji CO. Sterownia 3D: model bufora 120 l, dwóch rozdzielaczy i pompy ciepła. Kolory reagują na przykładowe temperatury; rzeczywiste odczyty SUPLA są dostępne przez skrót. Podgląd działa offline. Nie odwzorowuje dokładnego układu domu ani nie steruje urządzeniami. Bez migracji danych i zmian na Desktopie. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.191/edhome-beta.apk",
-  "sha256": "29be85df49cb741e0837c14947f58dee3e3104f345400e6c2f0ac0477c75f596"
+  "versionCode": 385,
+  "versionName": "0.8.1.192",
+  "changelog": "EDHOME Beta 0.8.1.192 — Plan domu / posesji → Dom i Sterownia 3D: poprawiony kierunek obracania, osobne ustawienie początkowe obu widoków. Dom: dopasowana bryła dachu, dwa balkony, jasna elewacja i antracytowe ramy. Sterownia: zasilanie z pompy po prawej, bufor 120 l bliżej prawej strony, rozdzielacze i dwie pompy obiegowe po lewej. Przebieg rur jest poglądowy. Bez zmian w SUPLA i bez sterowania pompą. Desktop bez zmian. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.192/edhome-beta.apk",
+  "sha256": "7666984f9df39b4668db3832395175b68100c687dc39276d38573766ce3ad0e8"
 }
