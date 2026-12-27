@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 383,
-  "versionName": "0.8.1.190",
-  "changelog": "EDHOME Beta 0.8.1.190 — Ustawienia → Połączenia → SUPLA → Sterownia: schemat bufora 120 l i dwóch rozdzielaczy. Tryb Symulacja przelicza temperatury i przepływy; tryb Czujniki SUPLA koloruje osiem przypisanych punktów według odczytów, bez zgadywania przepływu. Odświeżanie pomiarów na żądanie; brak świeżego odczytu oznacza szary element. Sterowanie ogrzewaniem i chłodzeniem pozostaje wyłączone. Bez migracji danych i zmian Android Stable lub Desktop. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.190/edhome-beta.apk",
-  "sha256": "ef204ba1c65e5965fc9f809921b5af40b48f7885a7114d1538b0f9c94657b711"
+  "versionCode": 384,
+  "versionName": "0.8.1.191",
+  "changelog": "EDHOME Beta 0.8.1.191 — Plan domu / posesji → Dom i Sterownia 3D: obrót i zbliżenie poglądowego domu, przełączniki dachu i instalacji CO. Sterownia 3D: model bufora 120 l, dwóch rozdzielaczy i pompy ciepła. Kolory reagują na przykładowe temperatury; rzeczywiste odczyty SUPLA są dostępne przez skrót. Podgląd działa offline. Nie odwzorowuje dokładnego układu domu ani nie steruje urządzeniami. Bez migracji danych i zmian na Desktopie. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.191/edhome-beta.apk",
+  "sha256": "29be85df49cb741e0837c14947f58dee3e3104f345400e6c2f0ac0477c75f596"
 }
