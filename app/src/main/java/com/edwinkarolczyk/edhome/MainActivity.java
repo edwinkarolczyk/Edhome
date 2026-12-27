@@ -2182,6 +2182,7 @@ public final class MainActivity extends Activity {
                 case "settings": settings(); break;
                 case "desktop_connection": desktopConnectionScreen(); break;
                 case "supla": supla(); break;
+                case "supla_sterownia": suplaSterownia(); break;
                 case "updates": updates(); break;
                 case "updates_advanced": updatesAdvanced(); break;
                 case "backup": backup(); break;
@@ -24626,6 +24627,7 @@ public final class MainActivity extends Activity {
 
     private void supla() {
         header("SUPLA Cloud");
+        if (BetaUpdater.isBeta()) smallButton(body, "Sterownia", () -> go("supla_sterownia"));
         note("EDHOME 0.8 • etap 1: tylko odczyt. Aplikacja pobiera urządzenia, "
             + "kanały i ich bieżący stan. Sterowanie oraz automatyczne podlewanie "
             + "dodamy dopiero po ustabilizowaniu odczytu.");
@@ -24749,6 +24751,115 @@ public final class MainActivity extends Activity {
         if (channels.length() > limit)
             note("Pokazano " + limit + " z " + channels.length()
                 + " kanałów. W kolejnych etapach dodamy filtrowanie i przypisania.");
+    }
+
+    private boolean suplaHeatingRefreshInProgress;
+
+    private void suplaSterownia() {
+        if (!BetaUpdater.isBeta()) {
+            supla();
+            return;
+        }
+        header("SUPLA  /  Sterownia");
+        final String origin = "https://sterownia.edhome.invalid/";
+        final android.webkit.WebView web = new android.webkit.WebView(this);
+        android.webkit.WebSettings webSettings = web.getSettings();
+        webSettings.setJavaScriptEnabled(true);
+        webSettings.setDomStorageEnabled(true);
+        webSettings.setAllowFileAccess(false);
+        webSettings.setAllowContentAccess(false);
+        webSettings.setBlockNetworkLoads(true);
+        webSettings.setSupportMultipleWindows(false);
+        web.setBackgroundColor(android.graphics.Color.parseColor("#09131f"));
+        web.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(
+                    android.webkit.WebView view, String url) {
+                return true;
+            }
+            @Override public void onPageFinished(android.webkit.WebView view, String url) {
+                if (origin.equals(url)) suplaSterowniaUpdate(web);
+            }
+        });
+        web.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {}
+            @Override public void onViewDetachedFromWindow(View view) {
+                web.removeOnAttachStateChangeListener(this);
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                    web.stopLoading();
+                    if (web.getParent() instanceof android.view.ViewGroup) {
+                        ((android.view.ViewGroup) web.getParent()).removeView(web);
+                    }
+                    web.destroy();
+                });
+            }
+        });
+        smallButton(body, "Odśwież pomiary", () -> suplaSterowniaRefresh(web));
+        try (java.io.InputStream input = getAssets().open("supla_sterownia.html");
+             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            byte[] chunk = new byte[4096];
+            int count;
+            while ((count = input.read(chunk)) != -1) out.write(chunk, 0, count);
+            body.addView(web, new LinearLayout.LayoutParams(-1, -2));
+            web.loadDataWithBaseURL(origin, out.toString("UTF-8"),
+                "text/html", "UTF-8", origin);
+        } catch (Exception error) {
+            web.destroy();
+            note("Nie udało się otworzyć lokalnej symulacji Sterowni.");
+        }
+    }
+
+    private void suplaSterowniaUpdate(android.webkit.WebView web) {
+        if (!web.isAttachedToWindow() || !"supla_sterownia".equals(screen)) return;
+        try {
+            String server = prefs.getString("supla_cloud_url", "");
+            JSONObject snapshot = SuplaHeatingSnapshot.fromCache(server, SuplaCacheStore.load(this));
+            web.evaluateJavascript("window.edhomeSterowniaSnapshot("
+                + JSONObject.quote(snapshot.toString())
+                + ");", null);
+        } catch (Exception ignored) {
+            // The local model remains usable without a sensor snapshot.
+        }
+    }
+
+    private void suplaSterowniaRefresh(android.webkit.WebView web) {
+        if (suplaHeatingRefreshInProgress) {
+            alert("Odczyt SUPLA jest w toku.");
+            return;
+        }
+        final String server = prefs.getString("supla_cloud_url", "");
+        final String token;
+        try {
+            if (server.isEmpty()) throw new IllegalStateException("Zapisz połączenie w SUPLA Cloud.");
+            token = SuplaSecretStore.loadToken(this);
+            if (token == null || token.trim().isEmpty())
+                throw new IllegalStateException("Zapisz token w SUPLA Cloud.");
+        } catch (Exception error) {
+            alert(suplaErrorMessage(error));
+            return;
+        }
+        suplaHeatingRefreshInProgress = true;
+        new Thread(() -> {
+            try {
+                SuplaCloudClient.Snapshot data = SuplaCloudClient.fetchChannels(server, token);
+                runOnLiveUi(() -> {
+                    suplaHeatingRefreshInProgress = false;
+                    try {
+                        if (!server.equals(prefs.getString("supla_cloud_url", ""))
+                                || !token.equals(SuplaSecretStore.loadToken(this))) return;
+                        SuplaCacheStore.save(this, data);
+                        suplaSterowniaUpdate(web);
+                    } catch (Exception error) {
+                        if (web.isAttachedToWindow()) alert("Nie zapisano odczytu SUPLA.");
+                    }
+                });
+            } catch (Exception error) {
+                runOnLiveUi(() -> {
+                    suplaHeatingRefreshInProgress = false;
+                    if (web.isAttachedToWindow()) alert("Nie odświeżono odczytu SUPLA: "
+                        + suplaErrorMessage(error));
+                });
+            }
+        }, "edhome-supla-sterownia").start();
     }
 
     private String suplaSaveConnection(EditText server, EditText token) throws Exception {

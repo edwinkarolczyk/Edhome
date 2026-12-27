@@ -1,0 +1,116 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>Symulator bufora CO 120 l</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#09131f;color:#edf5ff;font:16px/1.45 system-ui,sans-serif}main{max-width:980px;margin:auto;padding:20px 14px 40px}h1{font-size:clamp(26px,5.6vw,42px);line-height:1.04;margin:6px 0 10px}p{margin:8px 0;color:#adc3d9} .eyebrow{color:#7ee0d2;font-size:13px;font-weight:800;letter-spacing:.13em}section,.diagram{background:#122236;border:1px solid #2c435d;border-radius:17px;padding:14px;margin-top:12px}.controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.controls label{display:block;color:#dbe9f8;font-size:14px}output{color:#fff;font-weight:750;display:block;font-size:17px;margin-top:2px}input{width:100%;margin:7px 0 0;accent-color:#7ee0d2;cursor:pointer}button{background:#1b3650;color:#eaf3ff;border:1px solid #40617e;border-radius:9px;padding:8px 11px;font:inherit;font-weight:650;cursor:pointer}.buttons{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}button:hover,button:focus-visible{background:#2a4c67}.diagram{padding:10px 6px}.diagram svg{width:100%;height:auto;display:block} .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kpis div{padding:9px;background:#1a3047;border-radius:10px}.kpis span{font-size:13px;color:#b9cee4;display:block}.kpis strong{font-size:clamp(15px,3vw,23px)}#explain{margin:11px 6px;color:#dcebfa}small{display:block;color:#adc3d9;margin-top:10px}.pipe{fill:none;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}.dots{fill:none;stroke:#fff;stroke-width:2.7;stroke-dasharray:1 13;stroke-linecap:round;animation:run var(--speed,.55s) linear infinite;opacity:.9}.no-flow{opacity:.23}.no-flow+.dots{display:none}@keyframes run{to{stroke-dashoffset:-14}}@media(prefers-reduced-motion:reduce){.dots{animation:none}}.card{fill:#172b44;stroke:#41607b;stroke-width:1.5}.st{font:700 19px system-ui;fill:#edf5ff}.sub{font:600 16px system-ui;fill:#c0d7ed} @media(max-width:620px){.controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.reading{border-top:1px solid #2c435d;padding:10px 0}.reading label{display:block;color:#e8f4ff;font-weight:650;font-size:15px}.reading select{display:block;width:100%;margin:5px 0;padding:7px;background:#1a3047;color:#fff;border:1px solid #466485;border-radius:8px;font:inherit}.reading p{font-size:14px}.gap{color:#86e4d8}.old{color:#ffd27c}.model{color:#a7cdf5}h2{font-size:21px;margin:0} body{overscroll-behavior:none}</style>
+<main><div class="eyebrow">OBIEG WODY GRZEWCZEJ · MODEL POGLĄDOWY</div><h1>Sterownia · bufor 120 l</h1><p>Zmieniaj nastawy i obserwuj temperatury, kolory oraz kierunek przepływu.</p>
+<section><div class="controls" id="controls"></div><div class="buttons"><button data-p="7">Nadmiar 4 l/min</button><button data-p="11">Równowaga</button><button data-p="15">Niedobór 4 l/min</button><button id="pause" aria-pressed="false">Wstrzymaj ruch</button></div></section>
+<div class="diagram">
+<svg viewBox="0 0 620 360" role="img" aria-label="Schemat pompy, bufora i dwóch obiegów">
+<defs><linearGradient id="tank" x2="0" y2="100%"><stop id="top" offset="0%"/><stop id="bot" offset="100%"/></linearGradient><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="2.1" markerHeight="2.1" orient="auto-start-reverse"><path d="M0 0L10 5 0 10z" fill="#edf5ff"/></marker></defs>
+<g id="pipes"></g>
+<rect class="card" x="9" y="126" width="146" height="106" rx="14"/><text class="st" x="22" y="152">Pompa ciepła</text><text class="sub" id="pumpQ" x="22" y="176"/><text class="sub" id="pumpT" x="22" y="204"/>
+<rect fill="url(#tank)" stroke="#6681a0" x="226" y="56" width="134" height="241" rx="19"/>
+<text class="st" x="293" y="83" text-anchor="middle">Bufor 120 l</text><text class="sub" id="tankTop" x="293" y="111" text-anchor="middle"/><text class="sub" id="tankBot" x="293" y="276" text-anchor="middle"/>
+<g id="mixpipe"></g><text class="sub" id="middle" x="293" y="217" text-anchor="middle"/>
+<rect class="card" x="467" y="48" width="142" height="84" rx="12"/><text class="st" x="478" y="72">Rozdzielacz 1</text><text class="sub" id="r1Q" x="478" y="96"/><text class="sub" id="r1T" x="478" y="119"/>
+<rect class="card" x="467" y="197" width="142" height="84" rx="12"/><text class="st" x="478" y="221">Rozdzielacz 2</text><text class="sub" id="r2Q" x="478" y="245"/><text class="sub" id="r2T" x="478" y="268"/>
+</svg>
+<div class="kpis"><div><span>Zasilanie obiegów</span><strong id="ks"></strong></div><div><span>Powrót do pompy</span><strong id="kr"></strong></div><div><span>Moc grzewcza</span><strong id="kp"></strong></div></div>
+<p id="explain" aria-live="polite"></p></div>
+<section aria-label="Porównanie temperatur"><h2>Symulacja a czujniki</h2><p id="snapshotHint">Brak odczytu SUPLA. Suwaki działają także bez internetu.</p><div id="sensorRows"></div><small>Różnica = czujnik minus model. Zmiana suwaka nie steruje pompą i nie zmienia odczytu czujnika.</small></section>
+<small>Czerwony i pomarańczowy: cieplejsza woda. Niebieski: chłodniejsza. Skala temperatur jest wspólna dla rur i bufora. Strzałki pokazują kierunek, nie rzeczywistą prędkość.</small>
+<small>Model ustalony: po zmianie nastaw pokazuje nowy bilans, nie czas nagrzewania. Pompa ma osobne zasilanie i powrót, a oba rozdzielacze są podłączone do bufora równolegle. Temperatury powrotów i przepływy są założeniami wpisywanymi ręcznie, nie pomiarami. Nie steruje instalacją.</small></main>
+<script>
+function calculate(hot,a,b,c,r1,r2){
+ const q=b+c,m=q?(b*r1+c*r2)/q:hot,delta=a-q;
+ const s=delta>=0?hot:(a*hot+(q-a)*m)/q;
+ const r=delta<=0?m:(q*m+delta*hot)/a;
+ return {q,delta,s,r,p:.0697667*a*(hot-r)};
+}
+const inputs=[['hot','Zasilanie z pompy',24,60,37,.5,'°C'],['a','Przepływ pompy',1,40,20,1,'l/min'],['r1','Powrót z rozdzielacza 1',15,60,30,.5,'°C'],['b','Przepływ rozdzielacza 1',0,30,9,1,'l/min'],['r2','Powrót z rozdzielacza 2',15,60,32,.5,'°C'],['c','Przepływ rozdzielacza 2',0,30,7,1,'l/min']];
+const $=id=>document.getElementById(id);
+const fmt=(n,d=1)=>n.toLocaleString('pl-PL',{minimumFractionDigits:d,maximumFractionDigits:d});
+const tg=n=>fmt(n)+'°C', flow=n=>fmt(n,0)+' l/min';
+function color(n){const stops=[[20,213],[30,207],[32,187],[35,34],[37,1],[60,345-360]];let i=1;while(i<stops.length-1&&n>stops[i][0])i++;const [a,x]=stops[i-1],[b,y]=stops[i];return 'hsl('+Math.round(x+(y-x)*Math.max(0,Math.min(1,(n-a)/(b-a))))+' 87% 63%)'}
+function set(id,s){$(id).textContent=s}
+function pipe(g,d,temp,q){const co=color(temp);
+ return '<path class="pipe'+(q?'':' no-flow')+'" d="'+d+'" stroke="'+co+'" '+(q?'marker-end="url(#arr)"':'')+'/>'+ (q?'<path class="dots" d="'+d+'" style="--speed:'+Math.max(.22,1.05-q*.025)+'s"/>':'');
+}
+for(const [id,label,lo,hi,n,step,u] of inputs){
+ $('controls').insertAdjacentHTML('beforeend','<label for="'+id+'">'+label+'<output id="'+id+'Out" for="'+id+'"></output><input id="'+id+'" type="range" min="'+lo+'" max="'+hi+'" step="'+step+'" value="'+n+'"></label>');
+ $(id).addEventListener('input',update);
+}
+document.querySelectorAll('[data-p]').forEach(x=>x.onclick=()=>{for(const [id,, , ,n] of inputs)$(id).value=n;$('c').value=x.dataset.p;update()});
+const points=[
+ ['hp-out','Pompa · zasilanie'], ['hp-in','Pompa · powrót'],
+ ['tank-top','Bufor · góra'], ['tank-bottom','Bufor · dół'],
+ ['r1-out','Rozdzielacz 1 · zasilanie'], ['r1-in','Rozdzielacz 1 · powrót'],
+ ['r2-out','Rozdzielacz 2 · zasilanie'], ['r2-in','Rozdzielacz 2 · powrót']
+];
+let snapshot={at:0,scope:'',channels:[]}, assignments={}, expected=[];
+function mapKey(){return 'edhome.supla.sterownia.v1:'+snapshot.scope}
+function loadAssignments(){try{return JSON.parse(localStorage.getItem(mapKey())||'{}')||{}}catch(_){return {}}}
+function saveAssignments(){try{localStorage.setItem(mapKey(),JSON.stringify(assignments))}catch(_){}}
+function rowText(i){
+ const p=points[i][0], id=assignments[p], ch=snapshot.channels.find(x=>String(x.id)===id);
+ const expectedTemp=expected[i], sim=Number.isFinite(expectedTemp)?tg(expectedTemp):'brak przepływu';
+ let real='nie przypisano', delta='—', stale=snapshot.at>0&&(Date.now()-snapshot.at>=300000);
+ if(id){
+   if(!ch) real='kanał niedostępny';
+   else if(!ch.online) real='czujnik offline';
+   else if(!Number.isFinite(ch.temp)) real='brak temperatury';
+   else {real=tg(ch.temp)+(stale?' (starszy odczyt)':'');if(Number.isFinite(expectedTemp)&&!stale){const diff=ch.temp-expectedTemp;delta=(diff>=.05?'+':'')+tg(Math.abs(diff)<.05?0:diff)}}
+ }
+ set('read-'+p,'Model: '+sim+'   |   Czujnik: '+real+'   |   Δ: '+delta);
+}
+function rebuildSensors(){
+ const host=$('sensorRows');host.textContent='';
+ points.forEach(([p,label],i)=>{
+  const row=document.createElement('div');row.className='reading';
+  const l=document.createElement('label');l.htmlFor='sel-'+p;l.textContent=label;
+  const sel=document.createElement('select');sel.id=l.htmlFor;sel.disabled=!snapshot.scope;
+  const option=(id,caption)=>{const opt=document.createElement('option');opt.value=id;opt.textContent=caption;sel.appendChild(opt)};
+  option('','Nie przypisano');
+  snapshot.channels.forEach(x=>option(String(x.id),x.name+' (#'+x.id+')'));
+  const selected=assignments[p]||'';
+  if(selected&&!snapshot.channels.some(x=>String(x.id)===selected))option(selected,'Zapisany kanał #'+selected+' (niedostępny)');
+  sel.value=selected;
+  sel.onchange=()=>{assignments[p]=sel.value;saveAssignments();rowText(i)};
+  const read=document.createElement('p');read.id='read-'+p;
+  row.appendChild(l);row.appendChild(sel);row.appendChild(read);host.appendChild(row);rowText(i);
+ });
+}
+function refreshHint(){
+ const age=Math.max(0,Math.floor((Date.now()-snapshot.at)/60000));
+ set('snapshotHint',snapshot.at>0?'Pobrano z SUPLA: '+new Date(snapshot.at).toLocaleString('pl-PL')+(age>=5?' · odczyt ma '+age+' min. Odśwież pomiary.':''):'Brak odczytu SUPLA. Suwaki działają także bez internetu.');
+}
+window.edhomeSterowniaSnapshot=function(raw){
+ try{const parsed=JSON.parse(raw);if(!Array.isArray(parsed.channels))return;
+ const prev=snapshot.scope;snapshot=parsed;if(snapshot.scope!==prev)assignments=loadAssignments();
+ rebuildSensors();refreshHint();}catch(_){}
+};
+setInterval(()=>{refreshHint();points.forEach((_,i)=>rowText(i))},30000);
+let paused=false;
+$('pause').onclick=()=>{paused=!paused;$('pause').setAttribute('aria-pressed',paused);set('pause',paused?'Wznów ruch':'Wstrzymaj ruch');update()};
+function update(){
+ const v={};for(const [id,,,,,,u] of inputs){const n=Number($(id).value);v[id]=n;set(id+'Out',u==='°C'?tg(n):flow(n))}
+ const {hot,a,b,c,r1,r2}=v,{q,delta,s,r,p}=calculate(hot,a,b,c,r1,r2);
+ expected=[hot,r,s,r,b?s:NaN,b?r1:NaN,c?s:NaN,c?r2:NaN];
+ if ($('read-'+points[0][0])) points.forEach((_,i)=>rowText(i));
+ $('pipes').innerHTML=pipe('','M154 148H190V91H225',hot,a)+pipe('','M225 260H191V211H155',r,a)
+ +pipe('','M361 89H466',s,b)+pipe('','M609 108H615V333H375V269H361',r1,b)
+ +pipe('','M361 133H398V225H466',s,c)+pipe('','M535 281V315H390V287H361',r2,c);
+ $('mixpipe').innerHTML=delta?pipe('',delta>0?'M293 134V186':'M293 186V134',delta>0?hot:r,Math.abs(delta)):'';
+ $('top').setAttribute('stop-color',color(s));$('top').setAttribute('stop-opacity','.52');
+ $('bot').setAttribute('stop-color',color(r));$('bot').setAttribute('stop-opacity','.38');
+ set('pumpQ',flow(a));set('pumpT',tg(hot)+' / '+tg(r));set('tankTop','Góra '+tg(s));set('tankBot','Dół '+tg(r));
+ set('r1Q',flow(b));set('r1T',b?tg(s)+' → '+tg(r1):'Obieg zamknięty');
+ set('r2Q',flow(c));set('r2T',c?tg(s)+' → '+tg(r2):'Obieg zamknięty');
+ set('middle',delta?flow(Math.abs(delta))+(delta>0?' w dół':' w górę'):'Bilans 0 l/min');
+ set('ks',q?tg(s):'Brak poboru');set('kr',tg(r));set('kp',fmt(p,2)+' kW');
+ const warn=(b&&r1>s||c&&r2>s)?' Uwaga: co najmniej jeden zadany powrót jest cieplejszy od zasilania; taki obieg nie odbiera ciepła.':'';
+ set('explain',(delta>0?'Pompa tłoczy '+flow(delta)+' więcej niż pobierają rozdzielacze. Nadmiar schodzi w dół i podgrzewa powrót.':delta<0?'Rozdzielacze pobierają o '+flow(-delta)+' więcej. Chłodniejszy powrót płynie w górę i miesza się z zasilaniem.':'Pompa i rozdzielacze mają równy przepływ. W buforze nie ma przepływu netto góra–dół.')+warn);
+ if(paused)document.querySelectorAll('.dots').forEach(el=>el.style.animationPlayState='paused');
+}
+update();rebuildSensors();
+</script></html>
