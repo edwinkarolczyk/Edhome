@@ -617,6 +617,8 @@ jobs:
         run: python3 tests/check_desktop_sync_contract.py
       - name: SUPLA Cloud 0.8 read-only foundation
         run: python3 tests/check_supla_cloud_contract.py
+      - name: Validate Beta release notes encoding
+        run: python3 -c 'from pathlib import Path; Path("docs/EDHOME_STATUS.md").read_text(encoding="utf-8")'
       - name: SUPLA Sterownia simulation and sensor comparison
         run: node tests/check_supla_sterownia.js
       - name: Compile-check Beta and Stable
