@@ -1,3 +1,9 @@
+## 2026-12-27 — Dom i Sterownia 3D (Android Beta 0.8.1.191)
+
+- Plan domu / posesji → Dom i Sterownia 3D: obrót i zbliżenie poglądowego domu, przełączniki dachu i instalacji CO.
+- Sterownia 3D: model bufora 120 l, dwóch rozdzielaczy i pompy ciepła. Kolory reagują na przykładowe temperatury; rzeczywiste odczyty SUPLA są dostępne przez skrót.
+- Podgląd działa offline. Nie odwzorowuje dokładnego układu domu ani nie steruje urządzeniami. Bez migracji danych i zmian na Desktopie.
+
 ## 2026-12-27 — Pokazowa Sterownia SUPLA (Android Beta 0.8.1.190)
 
 - Ustawienia → Połączenia → SUPLA → Sterownia: schemat bufora 120 l i dwóch rozdzielaczy.
