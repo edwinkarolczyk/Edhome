@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 382,
-  "versionName": "0.8.1.189",
-  "changelog": "EDHOME Beta 0.8.1.189 — Ruch do Desktopu korzysta bezpośrednio z lokalnego Wi-Fi/Ethernet, również bez internetu. Zmiana IPv4 uruchamia ponowną próbę. Telefon sprawdza poprzedni adres, po czym szuka PC przez broadcast lokalnej podsieci i zwykły broadcast UDP. Znaleziony lub ręcznie podany adres jest używany dopiero po autoryzowanym teście HTTP i potwierdzeniu ID sparowanego Desktopu. Nie zmieniamy konfiguracji VPN ani zapory. Ekran połączenia ma Wpisz adres IP komputera i Kopiuj test połączenia. Bez ponownego parowania, zmian protokołu, bazy i zabezpieczeń synchronizacji po imporcie lub konflikcie. Desktop Beta 0.7.0.154 pozostaje zgodny; Stable bez zmian. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.189/edhome-beta.apk",
-  "sha256": "be5a7e9928a5303c1d27698b5eca18f179a0042cae1a439023498789f78c0ca8"
+  "versionCode": 383,
+  "versionName": "0.8.1.190",
+  "changelog": "EDHOME Beta 0.8.1.190 — Ustawienia → Połączenia → SUPLA → Sterownia: schemat bufora 120 l i dwóch rozdzielaczy. Tryb Symulacja przelicza temperatury i przepływy; tryb Czujniki SUPLA koloruje osiem przypisanych punktów według odczytów, bez zgadywania przepływu. Odświeżanie pomiarów na żądanie; brak świeżego odczytu oznacza szary element. Sterowanie ogrzewaniem i chłodzeniem pozostaje wyłączone. Bez migracji danych i zmian Android Stable lub Desktop. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.190/edhome-beta.apk",
+  "sha256": "ef204ba1c65e5965fc9f809921b5af40b48f7885a7114d1538b0f9c94657b711"
 }
