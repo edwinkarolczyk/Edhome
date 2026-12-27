@@ -1,3 +1,10 @@
+## 2026-12-27 — Dopasowane modele 3D (Android Beta 0.8.1.192)
+
+- Plan domu / posesji → Dom i Sterownia 3D: poprawiony kierunek obracania, osobne ustawienie początkowe obu widoków.
+- Dom: dopasowana bryła dachu, dwa balkony, jasna elewacja i antracytowe ramy.
+- Sterownia: zasilanie z pompy po prawej, bufor 120 l bliżej prawej strony, rozdzielacze i dwie pompy obiegowe po lewej. Przebieg rur jest poglądowy.
+- Bez zmian w SUPLA i bez sterowania pompą. Desktop bez zmian.
+
 ## 2026-12-27 — Dom i Sterownia 3D (Android Beta 0.8.1.191)
 
 - Plan domu / posesji → Dom i Sterownia 3D: obrót i zbliżenie poglądowego domu, przełączniki dachu i instalacji CO.
