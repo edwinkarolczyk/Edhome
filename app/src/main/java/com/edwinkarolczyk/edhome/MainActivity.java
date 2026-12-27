@@ -2183,6 +2183,7 @@ public final class MainActivity extends Activity {
                 case "desktop_connection": desktopConnectionScreen(); break;
                 case "supla": supla(); break;
                 case "supla_sterownia": suplaSterownia(); break;
+                case "floorplan_3d": floorPlanThreeD(); break;
                 case "updates": updates(); break;
                 case "updates_advanced": updatesAdvanced(); break;
                 case "backup": backup(); break;
@@ -23967,6 +23968,8 @@ public final class MainActivity extends Activity {
 
     private void floorPlanShell() {
         header("Plan domu / posesji");
+        if (BetaUpdater.isBeta()) smallButton(body, "Dom i Sterownia 3D",
+            () -> go("floorplan_3d"));
 
         LinearLayout intro = card();
         intro.addView(text("Nowa funkcja — wydmuszka", 20, true));
@@ -23991,6 +23994,53 @@ public final class MainActivity extends Activity {
         note("To jest tylko punkt wejścia do przyszłego edytora. "
             + "Układ pomieszczeń nie jest jeszcze zapisywany z telefonu.");
         DiagnosticLog.event("FLOORPLAN_SHELL_VIEW");
+    }
+
+    private void floorPlanThreeD() {
+        if (!BetaUpdater.isBeta()) {
+            floorPlanShell();
+            return;
+        }
+        header("Plan domu / posesji  /  3D");
+        smallButton(body, "Otwórz odczyty SUPLA", () -> go("supla_sterownia"));
+        android.webkit.WebView web = new android.webkit.WebView(this);
+        android.webkit.WebSettings config = web.getSettings();
+        config.setJavaScriptEnabled(true);
+        config.setAllowFileAccess(false);
+        config.setAllowContentAccess(false);
+        config.setBlockNetworkLoads(true);
+        web.setBackgroundColor(android.graphics.Color.parseColor("#10171e"));
+        web.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(
+                    android.webkit.WebView view, String url) {
+                return true;
+            }
+        });
+        try (java.io.InputStream input = getAssets().open("edhome_dom_3d.html");
+             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            byte[] chunk = new byte[4096];
+            int count;
+            while ((count = input.read(chunk)) != -1) out.write(chunk, 0, count);
+            web.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) {}
+                @Override public void onViewDetachedFromWindow(View view) {
+                    web.removeOnAttachStateChangeListener(this);
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                        web.stopLoading();
+                        if (web.getParent() instanceof android.view.ViewGroup) {
+                            ((android.view.ViewGroup) web.getParent()).removeView(web);
+                        }
+                        web.destroy();
+                    });
+                }
+            });
+            body.addView(web, new LinearLayout.LayoutParams(-1, -2));
+            web.loadDataWithBaseURL("https://plan-3d.edhome.invalid/",
+                out.toString("UTF-8"), "text/html", "UTF-8", null);
+        } catch (java.io.IOException error) {
+            web.destroy();
+            note("Nie udało się otworzyć modelu 3D.");
+        }
     }
 
     private void placeholder(String name, String why) {
