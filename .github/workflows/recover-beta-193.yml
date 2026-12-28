@@ -33,12 +33,21 @@ jobs:
           APK_SIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
           test -x "$APK_SIGNER"
           CERT=$("$APK_SIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2)}')
-          test "$CERT" = '40e8ef8439f26776a4f495e6b3951c72e8759ed90fa26d9a476aac0a589aa6ee'
+          test "$CERT" = '40e8ef8439f26776a4f495e6b3951c72e8759ed90fa26d9a476aac0a589aa6ee' || { echo 'Unexpected signing certificate'; exit 1; }
           "$(dirname "$APK_SIGNER")/aapt" dump badging "$APK" > badging.txt
-          grep -q "versionCode='386' versionName='0.8.1.193'" badging.txt
-          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha')" = "$BUILD_SHA"
-          test "$(gh release view "$TAG" --json isDraft,isPrerelease --jq '(.isDraft == false and .isPrerelease == true)')" = true
-          test "$(gh api "repos/$GH_REPO/git/ref/heads/beta" --jq '.object.sha')" = "$GITHUB_SHA"
+          grep -m1 "^package:" badging.txt
+          grep -q "versionCode='386'" badging.txt
+          grep -q "versionName='0.8.1.193'" badging.txt
+          echo "Version and signer verified"
+          RESOLVED_TAG=$(gh api "repos/$GH_REPO/commits/$TAG" --jq '.sha')
+          echo "Release source: $RESOLVED_TAG"
+          test "$RESOLVED_TAG" = "$BUILD_SHA"
+          gh release view "$TAG" --json isDraft,isPrerelease > release-kind.json
+          cat release-kind.json
+          python3 -c 'import json; d=json.load(open("release-kind.json")); assert d=={"isDraft": False, "isPrerelease": True}, d'
+          CURRENT_BETA=$(gh api "repos/$GH_REPO/git/ref/heads/beta" --jq '.object.sha')
+          echo "Current beta: $CURRENT_BETA, recovery: $GITHUB_SHA"
+          test "$CURRENT_BETA" = "$GITHUB_SHA"
           LINK="https://github.com/$GH_REPO/releases/download/$TAG/edhome-beta.apk"
           cp "$APK" edhome-beta.apk
           for n in 1 2 3; do
@@ -67,5 +76,7 @@ jobs:
               "sha": previous["sha"], "content": base64.b64encode(payload).decode(),
           }))
           PY
-          test "$(gh api "repos/$GH_REPO/git/ref/heads/beta" --jq '.object.sha')" = "$GITHUB_SHA"
+          CURRENT_BETA=$(gh api "repos/$GH_REPO/git/ref/heads/beta" --jq '.object.sha')
+          echo "Current beta: $CURRENT_BETA, recovery: $GITHUB_SHA"
+          test "$CURRENT_BETA" = "$GITHUB_SHA"
           gh api --method PUT "repos/$GH_REPO/contents/beta-manifest.json" --input update.json --jq '.commit.sha'
