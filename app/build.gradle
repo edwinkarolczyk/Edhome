@@ -78,6 +78,8 @@ dependencies {
     // JourneyApps CaptureManager calls androidx.core.content.ContextCompat at runtime.
     // Explicitly package AndroidX Core in Beta; javac alone does not detect a missing runtime class.
     implementation 'androidx.core:core:1.13.1'
+    // SUPLA uses PATCH, without automatic retries for control actions.
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     // Local text extraction for user-selected bank PDFs in Beta only.
     betaImplementation 'com.tom-roush:pdfbox-android:2.0.27.0'
     // Stable only; beta uses a separate direct-update path with no Play dependency.

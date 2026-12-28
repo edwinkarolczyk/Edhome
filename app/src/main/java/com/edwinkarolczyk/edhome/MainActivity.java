@@ -24678,9 +24678,12 @@ public final class MainActivity extends Activity {
     private void supla() {
         header("SUPLA Cloud");
         if (BetaUpdater.isBeta()) smallButton(body, "Sterownia", () -> go("supla_sterownia"));
-        note("EDHOME 0.8 • etap 1: tylko odczyt. Aplikacja pobiera urządzenia, "
-            + "kanały i ich bieżący stan. Sterowanie oraz automatyczne podlewanie "
-            + "dodamy dopiero po ustabilizowaniu odczytu.");
+        if (BetaUpdater.isBeta()) {
+            note("Odczyt działa bez uprawnień do sterowania. Polecenia są dostępne "
+                + "tylko w Sterowni dla ręcznie przypisanych pomp obiegowych.");
+        } else {
+            note("Sterowanie i automatyczne podlewanie pozostają wyłączone.");
+        }
 
         String savedUrl = prefs.getString("supla_cloud_url", "");
         boolean hasToken = SuplaSecretStore.hasToken(this);
@@ -24776,6 +24779,7 @@ public final class MainActivity extends Activity {
                     SuplaSecretStore.clear(this);
                     SuplaCacheStore.clear(this);
                     prefs.edit().remove("supla_cloud_url").apply();
+                    SuplaPumpPanel.invalidate(this);
                     DiagnosticLog.event("SUPLA_CONNECTION_CLEARED");
                     render();
                 }).show());
@@ -24843,6 +24847,8 @@ public final class MainActivity extends Activity {
                 });
             }
         });
+        smallButton(body, "Sterowanie obiegami",
+            () -> SuplaPumpPanel.open(this, prefs.getString("supla_cloud_url", "")));
         smallButton(body, "Odśwież pomiary", () -> suplaSterowniaRefresh(web));
         try (java.io.InputStream input = getAssets().open("supla_sterownia.html");
              java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
@@ -24916,12 +24922,18 @@ public final class MainActivity extends Activity {
         String normalized = SuplaCloudClient.normalizeBaseUrl(
             server.getText().toString());
         String enteredToken = token.getText().toString().trim();
+        boolean changed = !normalized.equals(prefs.getString("supla_cloud_url", ""));
         if (!enteredToken.isEmpty()) {
             SuplaSecretStore.saveToken(this, enteredToken);
+            changed = true;
             token.setText("");
             token.setHint("Token zapisany — pozostaw puste, aby go zachować");
         } else if (!SuplaSecretStore.hasToken(this)) {
             throw new IllegalArgumentException("Wklej Personal Access Token SUPLA.");
+        }
+        if (changed) {
+            SuplaPumpPanel.invalidate(this);
+            SuplaCacheStore.clear(this);
         }
         prefs.edit().putString("supla_cloud_url", normalized).apply();
         DiagnosticLog.event("SUPLA_CONNECTION_SAVED");
@@ -24943,10 +24955,7 @@ public final class MainActivity extends Activity {
     }
 
     private String suplaChannelLabel(JSONObject channel) {
-        String caption = channel.optString("caption", "").trim();
-        if (caption.isEmpty()) caption = channel.optString("name", "").trim();
-        if (caption.isEmpty()) caption = "Kanał #" + channel.optLong("id", 0L);
-        return caption;
+        return SuplaPumpControl.label(channel);
     }
 
     private String suplaFunctionLabel(JSONObject channel) {

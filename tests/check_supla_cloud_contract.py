@@ -60,6 +60,21 @@ for marker in (
 ):
     assert marker in main, "Missing SUPLA UI contract: "+marker
 
+# Sterowanie jest natywne i nie zmienia transportu odczytu ani WebView.
+pump=(root/"SuplaPumpPanel.java").read_text(encoding="utf-8")
+transport=(root/"SuplaPumpTransport.java").read_text(encoding="utf-8")
+rules=(root/"SuplaPumpControl.java").read_text(encoding="utf-8")
+for marker in ('SuplaPumpPanel.invalidate(this)', 'SuplaPumpPanel.open(this,', '"Sterowanie obiegami"'):
+    assert marker in main
+assert "addJavascriptInterface" not in pump
+assert ".retryOnConnectionFailure(false)" in transport
+assert ".followRedirects(false)" in transport
+assert ".patch(body)" in transport
+assert "isOneShot()" in transport
+assert "TURN_ON" in transport and "TURN_OFF" in transport and "TOGGLE" not in transport
+assert "transport.read(id)" in rules and rules.count("transport.send(id, desired);") == 1
+assert "SuplaPumpPanel" not in backup
+
 assert 'android.permission.INTERNET' in beta_manifest
 version_code=re.search(r"\bversionCode\s+(\d+)\b", gradle)
 assert version_code and int(version_code.group(1)) >= 193
