@@ -1,10 +1,28 @@
 <!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>Symulator bufora CO 120 l</title>
 <style>
 *{box-sizing:border-box} body{margin:0;background:#09131f;color:#edf5ff;font:16px/1.45 system-ui,sans-serif}main{max-width:980px;margin:auto;padding:20px 14px 40px}h1{font-size:clamp(26px,5.6vw,42px);line-height:1.04;margin:6px 0 10px}p{margin:8px 0;color:#adc3d9} .eyebrow{color:#7ee0d2;font-size:13px;font-weight:800;letter-spacing:.13em}section,.diagram{background:#122236;border:1px solid #2c435d;border-radius:17px;padding:14px;margin-top:12px}.controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.controls label{display:block;color:#dbe9f8;font-size:14px}output{color:#fff;font-weight:750;display:block;font-size:17px;margin-top:2px}input{width:100%;margin:7px 0 0;accent-color:#7ee0d2;cursor:pointer}button{background:#1b3650;color:#eaf3ff;border:1px solid #40617e;border-radius:9px;padding:8px 11px;font:inherit;font-weight:650;cursor:pointer}.buttons{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}button:hover,button:focus-visible{background:#2a4c67}.diagram{padding:10px 6px}.mode{padding:0 6px 8px}button[aria-pressed=true]{border-color:#86e4d8;background:#254e58}.diagram svg{width:100%;height:auto;display:block} .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kpis div{padding:9px;background:#1a3047;border-radius:10px}.kpis span{font-size:13px;color:#b9cee4;display:block}.kpis strong{font-size:clamp(15px,3vw,23px)}#explain{margin:11px 6px;color:#dcebfa}small{display:block;color:#adc3d9;margin-top:10px}.pipe{fill:none;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}.dots{fill:none;stroke:#fff;stroke-width:2.7;stroke-dasharray:1 13;stroke-linecap:round;animation:run var(--speed,.55s) linear infinite;opacity:.9}.no-flow{opacity:.23}.no-flow+.dots{display:none}@keyframes run{to{stroke-dashoffset:-14}}@media(prefers-reduced-motion:reduce){.dots{animation:none}}.card{fill:#172b44;stroke:#41607b;stroke-width:1.5}.st{font:700 19px system-ui;fill:#edf5ff}.sub{font:600 16px system-ui;fill:#c0d7ed} @media(max-width:620px){.controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.reading{border-top:1px solid #2c435d;padding:10px 0}.reading label{display:block;color:#e8f4ff;font-weight:650;font-size:15px}.reading select{display:block;width:100%;margin:5px 0;padding:7px;background:#1a3047;color:#fff;border:1px solid #466485;border-radius:8px;font:inherit}.reading p{font-size:14px}.gap{color:#86e4d8}.old{color:#ffd27c}.model{color:#a7cdf5}h2{font-size:21px;margin:0} body{overscroll-behavior:none}</style>
+.sensor-overview{font-family:Roboto,Arial,sans-serif}
+.sensor-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.sensor-group{min-width:0;background:#0e1b29;border:1px solid #36506b;border-radius:13px;overflow:hidden}
+.sensor-group h3{margin:0;padding:9px 11px;background:#1a3047;border-bottom:1px solid #36506b;color:#e3f2ff;font-size:15px}
+.reading{padding:10px 11px 11px}
+.reading+.reading{border-top:1px solid #36506b}
+.reading label{display:block;color:#e8f4ff;font-weight:700;font-size:14px}
+.reading select{display:block;width:100%;margin:5px 0 8px;padding:7px;min-height:44px;background:#1c3147;color:#fff;border:1px solid #577798;border-radius:8px;font:inherit;font-size:14px}
+.meters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.meter{min-width:0;padding:6px;border-radius:7px;background:#1a3047;border-top:2px solid #577798}
+.meter.measured{border-top-color:#74869b}.meter.delta{border-top-color:#a9a0ff}
+.meter span{display:block;font-size:11px;font-weight:700;color:#c5d8eb}
+.meter strong{display:block;margin-top:2px;font-size:14px;line-height:1.26;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.meter[data-status="offline"] strong,.meter[data-status="missing"] strong,.meter[data-status="unassigned"] strong,.meter[data-status="stale"] strong{font-size:12px;color:#c2cedc}
+.scale{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:6px 6px 3px;color:#b9cee4;font:12px/1.35 Roboto,Arial,sans-serif}
+.scale-swatch{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.scale-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#74869b}
+h2{font-size:21px;margin:0}body{overscroll-behavior:none}
+@media(max-width:580px){.sensor-groups{grid-template-columns:minmax(0,1fr)}}
+</style>
 <main><div class="eyebrow">OBIEG WODY GRZEWCZEJ · MODEL POGLĄDOWY</div><h1>Sterownia · bufor 120 l</h1><p>Zmieniaj nastawy i obserwuj temperatury, kolory oraz kierunek przepływu.</p>
 <section><div class="controls" id="controls"></div><div class="buttons"><button data-p="7">Nadmiar 4 l/min</button><button data-p="11">Równowaga</button><button data-p="15">Niedobór 4 l/min</button><button id="pause" aria-pressed="false">Wstrzymaj ruch</button></div></section>
-<div class="diagram"><div class="mode"><div class="buttons" role="group" aria-label="Źródło kolorów"><button id="modeModel" aria-pressed="true">Symulacja</button><button id="modeSensors" aria-pressed="false">Czujniki SUPLA</button></div><p id="modeHint"></p></div>
+<div class="diagram"><div class="mode"><div class="buttons" role="group" aria-label="Źródło kolorów"><button id="modeModel" aria-pressed="true">Symulacja</button><button id="modeSensors" aria-pressed="false">Czujniki SUPLA</button></div><p id="modeHint"></p></div><div class="scale" id="tempScale" aria-label="Skala kolorów temperatury"></div>
 <svg viewBox="0 0 620 360" role="img" aria-label="Schemat pompy, bufora i dwóch obiegów">
 <defs><linearGradient id="tank" x2="0" y2="100%"><stop id="top" offset="0%"/><stop id="bot" offset="100%"/></linearGradient><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="2.1" markerHeight="2.1" orient="auto-start-reverse"><path d="M0 0L10 5 0 10z" fill="#edf5ff"/></marker></defs>
 <g id="pipes"></g>
@@ -17,7 +35,7 @@
 </svg>
 <div class="kpis"><div><span id="labelKs">Zasilanie obiegów</span><strong id="ks"></strong></div><div><span id="labelKr">Powrót do pompy</span><strong id="kr"></strong></div><div><span id="labelKp">Moc grzewcza</span><strong id="kp"></strong></div></div>
 <p id="explain" aria-live="polite"></p></div>
-<section aria-label="Porównanie temperatur"><h2>Symulacja a czujniki</h2><p id="snapshotHint">Brak odczytu SUPLA. Suwaki działają także bez internetu.</p><div id="sensorRows"></div><small>Różnica = czujnik minus model. Zmiana suwaka nie steruje pompą i nie zmienia odczytu czujnika.</small></section>
+<section class="sensor-overview" aria-label="Porównanie temperatur"><h2>Model i pomiary</h2><p id="snapshotHint">Brak odczytu SUPLA. Suwaki działają także bez internetu.</p><div class="sensor-groups" id="sensorRows"></div><small>Różnica = pomiar − model. Suwaki zmieniają wyłącznie symulację, nie stan instalacji.</small></section>
 <small>Czerwony i pomarańczowy: cieplejsza woda. Niebieski: chłodniejsza. Skala temperatur jest wspólna dla rur i bufora. Szary: brak świeżego pomiaru. Ruch kropek i przepływy w l/min są tylko w symulacji.</small>
 <small>Model ustalony: po zmianie nastaw pokazuje nowy bilans, nie czas nagrzewania. Pompa ma osobne zasilanie i powrót, a oba rozdzielacze są podłączone do bufora równolegle. Temperatury powrotów i przepływy są założeniami wpisywanymi ręcznie, nie pomiarami. Nie steruje instalacją.</small></main>
 <script>
@@ -32,6 +50,15 @@ const $=id=>document.getElementById(id);
 const fmt=(n,d=1)=>n.toLocaleString('pl-PL',{minimumFractionDigits:d,maximumFractionDigits:d});
 const tg=n=>fmt(n)+'°C', flow=n=>fmt(n,0)+' l/min';
 function color(n){if(!Number.isFinite(n))return '#74869b';const stops=[[20,213],[30,207],[32,187],[35,34],[37,1],[60,345-360]];let i=1;while(i<stops.length-1&&n>stops[i][0])i++;const [a,x]=stops[i-1],[b,y]=stops[i];return 'hsl('+Math.round(x+(y-x)*Math.max(0,Math.min(1,(n-a)/(b-a))))+' 87% 63%)'}
+function buildScale(){
+ const host=$('tempScale');
+ [[20,'20°C'],[30,'30°C'],[35,'35°C'],[40,'40°C'],[60,'60°C'],[NaN,'brak pomiaru']].forEach(([temp,label])=>{
+  const swatch=document.createElement('span');swatch.className='scale-swatch';
+  const dot=document.createElement('span');dot.className='scale-dot';dot.style.backgroundColor=color(temp);
+  const title=document.createElement('span');title.textContent=label;
+  swatch.appendChild(dot);swatch.appendChild(title);host.appendChild(swatch);
+ });
+}
 function set(id,s){$(id).textContent=s}
 function pipe(g,d,temp,q){const co=color(temp);
  return '<path class="pipe'+(q?'':' no-flow')+'" d="'+d+'" stroke="'+co+'" '+(q?'marker-end="url(#arr)"':'')+'/>'+ (q?'<path class="dots" d="'+d+'" style="--speed:'+Math.max(.22,1.05-q*.025)+'s"/>':'');
@@ -64,31 +91,55 @@ function loadAssignments(){try{return JSON.parse(localStorage.getItem(mapKey())|
 function saveAssignments(){try{localStorage.setItem(mapKey(),JSON.stringify(assignments))}catch(_){}}
 function rowText(i){
  const p=points[i][0], id=assignments[p], ch=snapshot.channels.find(x=>String(x.id)===id);
- const expectedTemp=expected[i], sim=Number.isFinite(expectedTemp)?tg(expectedTemp):'brak przepływu';
- let real='nie przypisano', delta='—', stale=snapshot.at>0&&(Date.now()-snapshot.at>=300000);
+ const expectedTemp=expected[i], sim=Number.isFinite(expectedTemp)?tg(expectedTemp):'Brak przepływu';
+ let real='Nie przypisano', delta='—', status='unassigned';
+ const stale=snapshot.at<=0||Date.now()-snapshot.at>=300000;
  if(id){
-   if(!ch) real='kanał niedostępny';
-   else if(!ch.online) real='czujnik offline';
-   else if(!Number.isFinite(ch.temp)) real='brak temperatury';
-   else {real=tg(ch.temp)+(stale?' (starszy odczyt)':'');if(Number.isFinite(expectedTemp)&&!stale){const diff=ch.temp-expectedTemp;delta=(diff>=.05?'+':'')+tg(Math.abs(diff)<.05?0:diff)}}
+   if(!ch){real='Brak kanału';status='missing'}
+   else if(!ch.online){real='Offline';status='offline'}
+   else if(!Number.isFinite(ch.temp)){real='Brak temperatury';status='missing'}
+   else {
+    real=tg(ch.temp)+(stale?' · stary':'');status=stale?'stale':'fresh';
+    if(Number.isFinite(expectedTemp)&&!stale){
+     const diff=ch.temp-expectedTemp;
+     delta=(diff>=.05?'+':'')+tg(Math.abs(diff)<.05?0:diff);
+    }
+   }
  }
- set('read-'+p,'Model: '+sim+'   |   Czujnik: '+real+'   |   Δ: '+delta);
+ set('model-'+p,sim);set('read-'+p,real);set('delta-'+p,delta);
+ const meter=$('measurement-'+p);
+ meter.setAttribute('data-status',status);
+ meter.style.borderTopColor=color(status==='fresh'?ch.temp:NaN);
 }
 function rebuildSensors(){
  const host=$('sensorRows');host.textContent='';
+ const names=['Pompa ciepła','Bufor · 120 l','Rozdzielacz 1','Rozdzielacz 2'];
+ let group;
  points.forEach(([p,label],i)=>{
+  if(i%2===0){
+   group=document.createElement('div');group.className='sensor-group';
+   const title=document.createElement('h3');title.textContent=names[i/2];group.appendChild(title);host.appendChild(group);
+  }
   const row=document.createElement('div');row.className='reading';
-  const l=document.createElement('label');l.htmlFor='sel-'+p;l.textContent=label;
+  const l=document.createElement('label');l.htmlFor='sel-'+p;l.textContent=label.split(' · ')[1];
   const sel=document.createElement('select');sel.id=l.htmlFor;sel.disabled=!snapshot.scope;
+  sel.setAttribute('aria-label',label);
   const option=(id,caption)=>{const opt=document.createElement('option');opt.value=id;opt.textContent=caption;sel.appendChild(opt)};
   option('','Nie przypisano');
-  snapshot.channels.forEach(x=>option(String(x.id),x.name+' (#'+x.id+')'));
+  snapshot.channels.forEach(x=>option(String(x.id),x.name+' (#'+x.id+')'+(x.online?'':' · offline')));
   const selected=assignments[p]||'';
   if(selected&&!snapshot.channels.some(x=>String(x.id)===selected))option(selected,'Zapisany kanał #'+selected+' (niedostępny)');
   sel.value=selected;
   sel.onchange=()=>{assignments[p]=sel.value;saveAssignments();update()};
-  const read=document.createElement('p');read.id='read-'+p;
-  row.appendChild(l);row.appendChild(sel);row.appendChild(read);host.appendChild(row);rowText(i);
+  const meters=document.createElement('div');meters.className='meters';
+  [['model','Model',''],['read','Pomiar',' measured'],['delta','Różnica',' delta']].forEach(([key,title,style])=>{
+   const meter=document.createElement('div');meter.className='meter'+style;
+   if(key==='read') meter.id='measurement-'+p;
+   const heading=document.createElement('span');heading.textContent=title;
+   const value=document.createElement('strong');value.id=key+'-'+p;
+   meter.appendChild(heading);meter.appendChild(value);meters.appendChild(meter);
+  });
+  row.appendChild(l);row.appendChild(sel);row.appendChild(meters);group.appendChild(row);rowText(i);
  });
 }
 function refreshHint(){
@@ -115,7 +166,7 @@ function update(){
     : pipe('',d,t,q);
  $('modeModel').setAttribute('aria-pressed',String(!real));
  $('modeSensors').setAttribute('aria-pressed',String(real));
- set('modeHint',real?'Kolory i wartości z przypisanych czujników. Brak świeżego odczytu = szara rura.':'Kolory i ruch wody wynikają z ustawionych założeń modelu.');
+ set('modeHint',real?'Kolory: świeże odczyty SUPLA. Szary: brak odczytu. Ruch wody nie jest mierzony.':'Kolory i ruch wody wynikają z ustawionych założeń modelu.');
  $('pipes').innerHTML=flowPaint('M154 148H190V91H225',ph,a)+flowPaint('M225 260H191V211H155',pr,a)
  +flowPaint('M361 89H466',h1,b)+flowPaint('M609 108H615V333H375V269H361',k1,b)
  +flowPaint('M361 133H398V225H466',h2,c)+flowPaint('M535 281V315H390V287H361',k2,c);
@@ -134,5 +185,5 @@ function update(){
  set('explain',(delta>0?'Pompa tłoczy '+flow(delta)+' więcej niż pobierają rozdzielacze. Nadmiar schodzi w dół i podgrzewa powrót.':delta<0?'Rozdzielacze pobierają o '+flow(-delta)+' więcej. Chłodniejszy powrót płynie w górę i miesza się z zasilaniem.':'Pompa i rozdzielacze mają równy przepływ. W buforze nie ma przepływu netto góra–dół.')+warn);
  if(paused)document.querySelectorAll('.dots').forEach(el=>el.style.animationPlayState='paused');
 }
-update();rebuildSensors();
+update();rebuildSensors();buildScale();
 </script></html>

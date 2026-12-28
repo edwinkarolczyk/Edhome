@@ -12,7 +12,7 @@ class Element {
     set id(id) { elements.set(id, this); }
     set textContent(text) { this.text = text; this.children = []; }
     get textContent() { return this.text || ''; }
-    setAttribute() {}
+    setAttribute(key, value) { (this.attrs ||= {})[key] = value; }
     addEventListener(name, fn) { this['on'+name] = fn; }
     appendChild(child) { this.children.push(child); }
     insertAdjacentHTML(_, source) {
@@ -46,11 +46,18 @@ const fresh={scope:'https://test.invalid', at:Date.now(), channels:[
 ]};
 const update = x=>context.window.edhomeSterowniaSnapshot(JSON.stringify(x));
 update(fresh);
-assert.equal(get('sensorRows').children.length, 8);
+assert.equal(get('sensorRows').children.length, 4);
+assert.deepEqual(get('sensorRows').children.map(group=>group.children[0].textContent),
+    ['Pompa ciepła','Bufor · 120 l','Rozdzielacz 1','Rozdzielacz 2']);
+assert.ok(get('sensorRows').children.every(group=>group.children.length===3));
+assert.equal(get('tempScale').children.length, 6);
 assert.equal(get('sel-hp-out').children[1].textContent, 'Zasilanie <test> (#6)');
 get('sel-hp-out').value='6';
 get('sel-hp-out').onchange();
-assert.match(result('read-hp-out'), /Czujnik: 38,2°C.*Δ: \+1,2°C/);
+assert.equal(result('model-hp-out'),'37,0°C');
+assert.equal(result('read-hp-out'),'38,2°C');
+assert.equal(result('delta-hp-out'),'+1,2°C');
+assert.match(get('measurement-hp-out').style.borderTopColor,/hsl/);
 assert.equal(result('ks'), '38,2°C');
 assert.equal(result('kr'), '—');
 assert.equal(result('kp'), 'Brak pomiaru');
@@ -58,12 +65,17 @@ assert.equal(get('mixpipe').innerHTML, '');
 assert.match(get('pipes').innerHTML, /stroke-dasharray="4 5"/);
 get('sel-hp-in').value='8';
 get('sel-hp-in').onchange();
-assert.match(result('read-hp-in'), /offline.*Δ: —/);
+assert.equal(result('read-hp-in'),'Offline');
+assert.equal(result('delta-hp-in'),'—');
+assert.equal(get('measurement-hp-in').style.borderTopColor,'#74869b');
 get('hot').value='40';
 get('hot').oninput();
-assert.match(result('read-hp-out'), /Model: 40,0°C.*Δ: -1,8°C/);
+assert.equal(result('model-hp-out'),'40,0°C');
+assert.equal(result('delta-hp-out'),'-1,8°C');
 update({...fresh,at:Date.now()-350000});
-assert.match(result('read-hp-out'), /starszy odczyt.*Δ: —/);
+assert.equal(result('read-hp-out'),'38,2°C · stary');
+assert.equal(result('delta-hp-out'),'—');
+assert.equal(get('measurement-hp-out').style.borderTopColor,'#74869b');
 assert.equal(result('ks'), '—');
 update({...fresh,scope:'https://other.invalid'});
 assert.equal(get('sel-hp-out').value,'');
@@ -80,5 +92,5 @@ presets[2].onclick();
 assert.equal(result('ks'), '36,0°C');
 get('b').value='0';get('c').value='0';get('b').oninput();
 assert.equal(result('kp'), '0,00 kW');
-assert.match(result('read-r1-out'),/Model: brak przepływu/);
+assert.equal(result('model-r1-out'),'Brak przepływu');
 console.log('Sterownia: bilans, 8 przypisań, aktualizacja różnicy, offline i izolacja serwera: PASS');
