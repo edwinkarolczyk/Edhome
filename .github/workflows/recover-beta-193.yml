@@ -30,10 +30,14 @@ jobs:
           BUILD_SHA: 6a9b2fe2b1ddab2026b5600e9e1d3b71dd681b4a
         run: |
           set -euo pipefail
-          APK_SIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
-          test -x "$APK_SIGNER"
-          CERT=$("$APK_SIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2)}')
-          test "$CERT" = '40e8ef8439f26776a4f495e6b3951c72e8759ed90fa26d9a476aac0a589aa6ee' || { echo 'Unexpected signing certificate'; exit 1; }
+          APK_SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          if ! test -x "$APK_SIGNER"; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+            "$SDKMANAGER" "build-tools;35.0.0"
+          fi
+          "$APK_SIGNER" verify --print-certs "$APK" > signer.txt
+          CERT="$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print toupper($2); exit}' signer.txt | sed 's/../&:/g;s/:$//')"
+          test "$CERT" = '40:E8:EF:84:39:F2:67:76:A4:F4:95:E6:B3:95:1C:72:E8:75:9E:D9:0F:A2:6D:9A:47:6A:AC:0A:58:9A:A6:EE' || { echo 'Unexpected signing certificate'; cat signer.txt; exit 1; }
           "$(dirname "$APK_SIGNER")/aapt" dump badging "$APK" > badging.txt
           grep -m1 "^package:" badging.txt
           grep -q "versionCode='386'" badging.txt
