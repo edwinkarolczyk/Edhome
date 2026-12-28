@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 385,
-  "versionName": "0.8.1.192",
-  "changelog": "EDHOME Beta 0.8.1.192 — Plan domu / posesji → Dom i Sterownia 3D: poprawiony kierunek obracania, osobne ustawienie początkowe obu widoków. Dom: dopasowana bryła dachu, dwa balkony, jasna elewacja i antracytowe ramy. Sterownia: zasilanie z pompy po prawej, bufor 120 l bliżej prawej strony, rozdzielacze i dwie pompy obiegowe po lewej. Przebieg rur jest poglądowy. Bez zmian w SUPLA i bez sterowania pompą. Desktop bez zmian. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.192/edhome-beta.apk",
-  "sha256": "7666984f9df39b4668db3832395175b68100c687dc39276d38573766ce3ad0e8"
+  "versionCode": 386,
+  "versionName": "0.8.1.193",
+  "changelog": "Czytelniejsza Sterownia SUPLA, osobne karty temperatur i ręczny panel obiegów. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.193/edhome-beta.apk",
+  "sha256": "056a3d4c7e840c2b250dd4864a205967fda1fc39f67f33eed6de986e351a964d"
 }
