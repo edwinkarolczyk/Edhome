@@ -1,3 +1,10 @@
+## 2026-12-28 — Czytelniejsza Sterownia SUPLA (Android Beta 0.8.1.193 / 386)
+
+- Osobne karty Pompy ciepła, Bufora, Rozdzielacza 1 i Rozdzielacza 2, z rozróżnieniem temperatur symulowanych i zmierzonych oraz ich różnicy.
+- Schemat 2D i legenda temperatur. Brak świeżego pomiaru jest oznaczony na szaro; symulacja nie jest pomiarem przepływu.
+- Ręczny panel obiegów SUPLA wymaga przypisania odpowiedniego przekaźnika i potwierdzenia działania. Domyślnie nie steruje niczym; brak automatycznego sterowania i integracji bezpośredniej z KAISAI.
+- Wydanie tylko Android Beta; Stable i Desktop bez zmian.
+
 ## 2026-12-27 — Dopasowane modele 3D (Android Beta 0.8.1.192)
 
 - Plan domu / posesji → Dom i Sterownia 3D: poprawiony kierunek obracania, osobne ustawienie początkowe obu widoków.
