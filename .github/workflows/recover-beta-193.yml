@@ -1,0 +1,71 @@
+name: Recover signed EDHOME 0.8.1.193 Beta publication
+on:
+  push:
+    branches: [beta]
+    paths: ['.github/workflows/recover-beta-193.yml']
+concurrency:
+  group: edhome-beta-signing
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'edwinkarolczyk/Edhome' && github.ref == 'refs/heads/beta'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Fetch already signed APK from the original build
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52264960948
+          name: EDHOME-0.8.1.193-signed-apk
+          path: recovered
+      - name: Publish only the missing Beta asset and then advance the manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: edwinkarolczyk/Edhome
+          APK: recovered/app-beta-release.apk
+          TAG: beta-v0.8.1.193
+          BUILD_SHA: 6a9b2fe2b1ddab2026b5600e9e1d3b71dd681b4a
+        run: |
+          set -euo pipefail
+          APK_SIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          test -x "$APK_SIGNER"
+          CERT=$("$APK_SIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2)}')
+          test "$CERT" = '40e8ef8439f26776a4f495e6b3951c72e8759ed90fa26d9a476aac0a589aa6ee'
+          "$(dirname "$APK_SIGNER")/aapt" dump badging "$APK" > badging.txt
+          grep -q "versionCode='386' versionName='0.8.1.193'" badging.txt
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha')" = "$BUILD_SHA"
+          test "$(gh release view "$TAG" --json isDraft,isPrerelease --jq '(.isDraft == false and .isPrerelease == true)')" = true
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/beta" --jq '.object.sha')" = "$GITHUB_SHA"
+          LINK="https://github.com/$GH_REPO/releases/download/$TAG/edhome-beta.apk"
+          cp "$APK" edhome-beta.apk
+          for n in 1 2 3; do
+            if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fxq edhome-beta.apk; then break; fi
+            if gh release upload "$TAG" edhome-beta.apk; then break; fi
+            sleep "$((n * 5))"
+          done
+          curl -fsSL --retry 4 --max-time 100 "$LINK?check=$GITHUB_RUN_ID" -o verified.apk
+          cmp edhome-beta.apk verified.apk
+          gh api "repos/$GH_REPO/contents/beta-manifest.json?ref=beta" > previous.json
+          python3 - <<'PY'
+          import base64, hashlib, json, os
+          from pathlib import Path
+          previous = json.loads(Path("previous.json").read_text())
+          current = json.loads(base64.b64decode(previous["content"]))
+          assert int(current["versionCode"]) < 386, "A newer or same version is already advertised"
+          manifest = {
+              "channel": "beta", "versionCode": 386, "versionName": "0.8.1.193",
+              "changelog": "Czytelniejsza Sterownia SUPLA, osobne karty temperatur i ręczny panel obiegów. Stable bez zmian.",
+              "apkUrl": f"https://github.com/{os.environ['GH_REPO']}/releases/download/{os.environ['TAG']}/edhome-beta.apk",
+              "sha256": hashlib.sha256(Path("verified.apk").read_bytes()).hexdigest(),
+          }
+          payload = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()
+          Path("update.json").write_text(json.dumps({
+              "message": "release(beta): 0.8.1.193", "branch": "beta",
+              "sha": previous["sha"], "content": base64.b64encode(payload).decode(),
+          }))
+          PY
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/beta" --jq '.object.sha')" = "$GITHUB_SHA"
+          gh api --method PUT "repos/$GH_REPO/contents/beta-manifest.json" --input update.json --jq '.commit.sha'
