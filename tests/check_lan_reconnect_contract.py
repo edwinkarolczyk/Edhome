@@ -48,4 +48,17 @@ assert connection.index('return "KONFLIKT"') < connection.index('return "POŁĄC
 assert connection.index('return "NIESPAROWANO"') < connection.index('return "POŁĄCZONO"')
 assert connection.index('return "POŁĄCZONO"') < connection.index('SYNCING.get()')
 assert 'state.startsWith("ONLINE")' in connection and 'age<=3L*POLL_SECONDS*1000L' in connection
+assert connection.index('return "KONFLIKT"') < connection.index('if(transferringData)')
+assert connection.index('if(transferringData)') < connection.index('return "POŁĄCZONO"')
+assert 'return "BŁĄD"' in connection and 'return "ROZŁĄCZONO"' in connection
+runner=sync.split("private static void syncQuietly(",1)[1].split(
+    "private static void syncOnce(",1)[0]
+assert 'if(manual && !transferringData' in runner and 'transferringData=false;' in runner
+assert 'verifiedDuringSync?"BŁĄD SYNCHRONIZACJI • ":"OFFLINE • "' in runner
+assert 'notice.at<=8000L' in sync
+ui=(root/"app/src/main/java/com/edwinkarolczyk/edhome/MainActivity.java").read_text(encoding="utf-8")
+badge=ui.split("private void appTitleWithConnection()",1)[1].split("private void showShowcaseJump",1)[0]
+assert all(label in badge for label in ('"● PC dostępny"','"● PC: przesyła"','"● PC: brak"'))
+assert 'if(hasWindowFocus())' in badge and 'DesktopHubSync.consumeSyncNotice()' in badge
+assert 'button("Sprawdź połączenie teraz",()->DesktopHubSync.checkNow(this));' in ui
 print("EDHOME LAN: serwis telefonu, heartbeat konfliktu, odtwarzanie Huba OK")

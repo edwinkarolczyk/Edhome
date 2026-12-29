@@ -98,6 +98,34 @@ final class DesktopHubSync {
     private static final AtomicBoolean SCHEDULED=new AtomicBoolean();
     private static final AtomicBoolean SYNCING=new AtomicBoolean();
     private static final AtomicBoolean KICK_PENDING=new AtomicBoolean();
+    private static final AtomicBoolean MANUAL_CHECK=new AtomicBoolean();
+    private static volatile boolean transferringData;
+    // The following two values are read/written only by EXEC.
+    private static boolean verifiedDuringSync;
+    private static final java.util.concurrent.atomic.AtomicReference<SyncNotice> syncNotice=
+        new java.util.concurrent.atomic.AtomicReference<>();
+
+    private static final class SyncNotice {
+        final String text;
+        final long at=SystemClock.elapsedRealtime();
+        SyncNotice(String text) { this.text=text; }
+    }
+
+    private static void publishSyncNotice(String text) {
+        syncNotice.set(new SyncNotice(text));
+    }
+
+    static String consumeSyncNotice() {
+        SyncNotice notice=syncNotice.getAndSet(null);
+        return notice!=null && SystemClock.elapsedRealtime()-notice.at<=8000L?notice.text:null;
+    }
+
+    static void checkNow(Context context) {
+        if(!paired(context))return;
+        MANUAL_CHECK.set(true);
+        kick(context);
+    }
+
     private static final long REVIEW_MAX_AGE_MS=5*60*1000L;
     private static volatile ReviewedSnapshot reviewedSnapshot;
 
@@ -195,6 +223,7 @@ final class DesktopHubSync {
         if(BackupSyncGate.isHeld(context) || !conflict(context).isEmpty())
             return "KONFLIKT";
         if(!paired(context))return "NIESPAROWANO";
+        if(transferringData)return "SYNCHRONIZACJA";
         SharedPreferences prefs=prefs(context);
         String state=prefs.getString(PREF_LAST_STATE,"OFFLINE");
         long at=prefs.getLong(PREF_LAST_SYNC,0L);
@@ -203,6 +232,7 @@ final class DesktopHubSync {
                 && age<=3L*POLL_SECONDS*1000L)
             return "POŁĄCZONO";
         // Rutynowe odświeżanie nie kasuje potwierdzonego, świeżego połączenia.
+        if(state.startsWith("BŁĄD SYNCHRONIZACJI"))return "BŁĄD";
         if(SYNCING.get() || state.startsWith("PAROWANIE"))return "ŁĄCZENIE";
         return "ROZŁĄCZONO";
     }
@@ -217,8 +247,11 @@ final class DesktopHubSync {
                 +"Wybierz Porównaj dane telefonu i PC. "
                 +"Nie wybieraj nadpisania bez sprawdzenia kopii.";
         if("POŁĄCZONO".equals(state))
-            return "Telefon i EDHOME Desktop wymieniły dane. "
-                +"Synchronizacja odbywa się też automatycznie.";
+            return "Komputer jest dostępny. EDHOME może przesyłać dane automatycznie.";
+        if("SYNCHRONIZACJA".equals(state))
+            return "EDHOME przesyła lub zapisuje dane. Poczekaj na zakończenie.";
+        if("BŁĄD".equals(state))
+            return "Komputer odpowiedział, ale wymiana danych nie powiodła się. Szczegóły są powyżej.";
         if("ŁĄCZENIE".equals(state))
             return "Sprawdzam komputer. Włącz EDHOME Desktop i "
                 +"pozostaw oba urządzenia w tej samej sieci lokalnej.";
@@ -492,16 +525,26 @@ final class DesktopHubSync {
         BackupSyncGate.enterTransfer();
         try {
             if(!SYNCING.compareAndSet(false,true))return;
+            boolean manual=MANUAL_CHECK.getAndSet(false);
+            verifiedDuringSync=false;
             try {
                 syncOnce(context);
+                if(manual && !transferringData && conflict(context).isEmpty()
+                        && !BackupSyncGate.isHeld(context))
+                    publishSyncNotice("Sprawdzono komputer. Brak zmian.");
                 clearRecoveryRetry();
             } catch(Exception error) {
                 SharedPreferences prefs=prefs(context);
                 prefs.edit().putString(PREF_LAST_STATE,
-                    "OFFLINE • "+shortMessage(error)).apply();
+                    (verifiedDuringSync?"BŁĄD SYNCHRONIZACJI • ":"OFFLINE • ")
+                        +shortMessage(error)).apply();
+                if(manual)publishSyncNotice(verifiedDuringSync
+                    ?"PC odpowiada, ale synchronizacja nie powiodła się."
+                    :"Nie można połączyć się z komputerem.");
                 DiagnosticLog.error("HUB_SYNC",error);
                 if(error instanceof java.io.IOException)scheduleRecoveryRetry(context);
             } finally {
+                transferringData=false;
                 SYNCING.set(false);
             }
         } finally {
@@ -612,6 +655,7 @@ final class DesktopHubSync {
         }
         LanHost host=resolveHost(context,prefs);
         if(host==null)throw new java.io.IOException("Nie znaleziono EDHOME Desktop w LAN.");
+        verifiedDuringSync=true;
         register(context,prefs,host);
 
         HubState state=state(context,prefs,host);
@@ -621,6 +665,7 @@ final class DesktopHubSync {
             String current=DataBackup.exportJson(database,prefs);
 
             if(!state.initialized) {
+                transferringData=true;
                 ensureFirstBackup(context,database,prefs);
                 HttpResult boot=request(context,prefs,host,"POST",
                     "/bootstrap",current,"application/json; charset=utf-8");
@@ -630,11 +675,13 @@ final class DesktopHubSync {
                 prefs.edit().putString(PREF_LAST_STATE,
                     "ONLINE • pierwszy backup i synchronizacja OK").apply();
                 DiagnosticLog.event("HUB_BOOTSTRAP_OK");
+                publishSyncNotice("Zsynchronizowano pierwszą kopię danych.");
                 return;
             }
 
             File baseline=baselineFile(context);
             if(!baseline.isFile()) {
+                transferringData=true;
                 ensureFirstBackup(context,database,prefs);
                 HttpResult server=request(context,prefs,host,"GET","/snapshot",null,null);
                 if(server.code!=200)
@@ -658,6 +705,7 @@ final class DesktopHubSync {
                 prefs.edit().putString(PREF_LAST_STATE,
                     "ONLINE • pobrano stan Desktopu").apply();
                 DiagnosticLog.event("HUB_BASELINE_CREATED");
+                publishSyncNotice("Pobrano stan z komputera.");
                 return;
             }
 
@@ -665,6 +713,7 @@ final class DesktopHubSync {
             PatchPlan plan=buildPatch(base,current);
             String baselineSha=prefs.getString(PREF_BASE_SHA,"");
             if(plan.fullSnapshot) {
+                transferringData=true;
                 HttpResult written=request(context,prefs,host,"POST","/snapshot",
                     current,"application/json; charset=utf-8",
                     "X-EDHOME-BASE-SHA256",baselineSha);
@@ -679,10 +728,12 @@ final class DesktopHubSync {
                 applyServerSnapshot(context,prefs,written.body,written.sha256,current);
                 prefs.edit().putString(PREF_LAST_STATE,
                     "ONLINE • zsynchronizowano pełny stan").apply();
+                publishSyncNotice("Zsynchronizowano pełny stan.");
                 return;
             }
 
             if(plan.operations>0) {
+                transferringData=true;
                 HttpResult patched=request(context,prefs,host,"POST","/patch",
                     plan.payload.toString(),"application/json; charset=utf-8");
                 if(patched.code==409) {
@@ -697,11 +748,13 @@ final class DesktopHubSync {
                     "ONLINE • wysłano "+plan.operations
                         +(plan.operations==1?" zmianę":" zmiany")).apply();
                 DiagnosticLog.event("HUB_PATCH_OK","operations="+plan.operations);
+                publishSyncNotice("Wysłano na PC • zmienione rekordy: "+plan.operations);
                 return;
             }
 
             if(!state.snapshotSha256.isBlank()
                     &&!state.snapshotSha256.equalsIgnoreCase(baselineSha)) {
+                transferringData=true;
                 HttpResult server=request(context,prefs,host,"GET","/snapshot",null,null);
                 if(server.code!=200)
                     throw new IllegalStateException("Desktop snapshot HTTP "+server.code+".");
@@ -709,6 +762,7 @@ final class DesktopHubSync {
                 prefs.edit().putString(PREF_LAST_STATE,
                     "ONLINE • pobrano zmiany z Desktopu").apply();
                 DiagnosticLog.event("HUB_PULL_OK");
+                publishSyncNotice("Pobrano nowszy stan z komputera.");
             } else {
                 prefs.edit().putLong(PREF_LAST_SYNC,System.currentTimeMillis())
                     .putString(PREF_LAST_STATE,"ONLINE • dane aktualne").apply();

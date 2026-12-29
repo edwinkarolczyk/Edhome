@@ -1,3 +1,9 @@
+## 2026-12-29 — Status synchronizacji w telefonie (Android Beta 0.8.1.196 / 389)
+
+- Zielony: potwierdzony dostępny PC. Żółty: faktyczny transfer albo oczekiwanie na połączenie lub decyzję. Czerwony: brak odpowiedzi lub błąd wymiany, opisane osobno.
+- Krótki wynik po wymianie; brak powiadomień po automatycznym sprawdzeniu bez zmian. Ręczne sprawdzenie pokazuje wynik.
+- Bez zmian w protokole, danych, Desktopie, SUPLA i Stable.
+
 ## 2026-12-29 — Status PC również w szczegółach projektu (Android Beta 0.8.1.195 / 388)
 
 - Projekty w motywie grafitowym i czarno-białym korzystają ze wspólnego nagłówka i klikalnego statusu PC. Nawigacja do startu i listy projektów zostaje.

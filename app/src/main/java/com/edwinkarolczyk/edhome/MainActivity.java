@@ -2483,7 +2483,9 @@ public final class MainActivity extends Activity {
         refresh[0]=()->{
             if(!state.isAttachedToWindow()||db==null||isFinishing()||isDestroyed())return;
             String current=DesktopHubSync.connectionState(this);
-            String title="POŁĄCZONO".equals(current)?"✓ Połączono z komputerem":
+            String title="POŁĄCZONO".equals(current)?"✓ Komputer dostępny":
+                "SYNCHRONIZACJA".equals(current)?"● Trwa synchronizacja danych":
+                "BŁĄD".equals(current)?"● PC odpowiada • błąd synchronizacji":
                 "ŁĄCZENIE".equals(current)?"● Trwa sprawdzanie połączenia":
                 "KONFLIKT".equals(current)?"⚠ Trzeba uzgodnić dane":
                 "NIESPAROWANO".equals(current)?"● Nie połączono jeszcze PC":
@@ -2491,6 +2493,7 @@ public final class MainActivity extends Activity {
             state.setText(title);
             state.setTextColor("POŁĄCZONO".equals(current)
                 ?desktopConnectionGreen():"ŁĄCZENIE".equals(current)
+                ||"SYNCHRONIZACJA".equals(current)
                 ||"KONFLIKT".equals(current)?projectTimeYellow():desktopConnectionRed());
             detail.setText(DesktopHubSync.status(this));
             help.setText(DesktopHubSync.connectionAdvice(this));
@@ -2504,7 +2507,7 @@ public final class MainActivity extends Activity {
                 +"Zeskanuj kod telefonem.");
             button("Skanuj QR z komputera",this::scanDesktopPairQr);
         } else {
-            button("Sprawdź połączenie teraz",()->DesktopHubSync.kick(this));
+            button("Sprawdź połączenie teraz",()->DesktopHubSync.checkNow(this));
             button("Wpisz adres IP komputera",this::showDesktopIpDialog);
             button("Kopiuj test połączenia",this::copyDesktopConnectionTest);
         }
@@ -2575,7 +2578,9 @@ public final class MainActivity extends Activity {
     private void homeDesktopConnectionAction() {
         if(!BetaUpdater.isBeta())return;
         String current=DesktopHubSync.connectionState(this);
-        String caption="POŁĄCZONO".equals(current)?"✓ Komputer połączony":
+        String caption="POŁĄCZONO".equals(current)?"✓ Komputer dostępny":
+            "SYNCHRONIZACJA".equals(current)?"● Komputer: synchronizacja":
+            "BŁĄD".equals(current)?"● Komputer: błąd synchronizacji":
             "KONFLIKT".equals(current)?"⚠ Komputer: uzgodnij dane":
             "ŁĄCZENIE".equals(current)?"● Komputer: łączenie":
             "NIESPAROWANO".equals(current)?"🖥 Połącz z komputerem":
@@ -2653,10 +2658,12 @@ public final class MainActivity extends Activity {
                     String current=DesktopHubSync.connectionState(MainActivity.this);
                     boolean online="POŁĄCZONO".equals(current);
                     boolean pending="ŁĄCZENIE".equals(current)
-                        ||"KONFLIKT".equals(current);
+                        ||"SYNCHRONIZACJA".equals(current)||"KONFLIKT".equals(current);
                     int statusColor=online?desktopConnectionGreen()
                         :pending?projectTimeYellow():desktopConnectionRed();
-                    badge.setText(skin.showcase()?"PC":online?"● PC OK":
+                    badge.setText(skin.showcase()?"PC":online?"● PC dostępny":
+                        "SYNCHRONIZACJA".equals(current)?"● PC: przesyła":
+                        "BŁĄD".equals(current)?"● PC: błąd":
                         "KONFLIKT".equals(current)?"● PC: konflikt":
                         "ŁĄCZENIE".equals(current)?"● PC: łączenie":
                         "NIESPAROWANO".equals(current)?"● PC: QR":"● PC: brak");
@@ -2671,6 +2678,11 @@ public final class MainActivity extends Activity {
                     badge.setTextColor(statusColor);
                     badge.setContentDescription("Komputer: "+current
                         +". Dotknij, żeby połączyć lub sprawdzić stan.");
+                    if(hasWindowFocus()) {
+                        String notice=DesktopHubSync.consumeSyncNotice();
+                        if(notice!=null)android.widget.Toast.makeText(MainActivity.this,notice,
+                            android.widget.Toast.LENGTH_LONG).show();
+                    }
                     badge.postDelayed(this,1200L);
                 }
             };
