@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 386,
-  "versionName": "0.8.1.193",
-  "changelog": "Czytelniejsza Sterownia SUPLA, osobne karty temperatur i ręczny panel obiegów. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.193/edhome-beta.apk",
-  "sha256": "056a3d4c7e840c2b250dd4864a205967fda1fc39f67f33eed6de986e351a964d"
+  "versionCode": 387,
+  "versionName": "0.8.1.194",
+  "changelog": "EDHOME Beta 0.8.1.194 — Hub Windows zwraca błąd HTTP zamiast zamykać gniazdo bez odpowiedzi; telefon opisuje przerwany etap i ponawia dotychczasowym mechanizmem. Ustawienia Desktopu: przełącznik startu Huba w zasobniku po zalogowaniu do Windows. Komputer musi być wybudzony. Zachowano parowanie, konflikty i dane. Bez zmian Stable i SUPLA. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.194/edhome-beta.apk",
+  "sha256": "761bd380dccf970c0f0e406b787d14f23dca65a9eff548e1c67ceac1d528f595"
 }
