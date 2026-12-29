@@ -69,7 +69,7 @@ import java.util.zip.ZipInputStream;
 public final class EdhomeDesktop extends JFrame {
     private static final int PORT = 45823;
     private static final int PAIR_PORT = 45824;
-    private static final String DESKTOP_VERSION = "0.7.0.155";
+    private static final String DESKTOP_VERSION = "0.7.0.156";
     private static final String ANDROID_COMPAT_VERSION = "0.8.0.44";
     private static final int HUB_FIREWALL_RULE_VERSION = 2;
     private static Color APP_BG = new Color(16, 20, 27);
@@ -195,7 +195,7 @@ public final class EdhomeDesktop extends JFrame {
         SwingUtilities.invokeLater(() -> {
             try {
                 configureDesktopAppearance();
-                new EdhomeDesktop();
+                new EdhomeDesktop(args != null && java.util.Arrays.asList(args).contains("--tray"));
             } catch (Throwable error) {
                 DesktopDiagnosticLog.error("APP_START", error);
                 releaseSingleInstanceLock();
@@ -275,7 +275,7 @@ public final class EdhomeDesktop extends JFrame {
         }
     }
 
-    private EdhomeDesktop() {
+    private EdhomeDesktop(boolean launchInTray) {
         super("EDHOME Desktop Beta " + DESKTOP_VERSION);
         DesktopDiagnosticLog.event("WINDOW_CREATED");
         sanitizedPhoneHost();
@@ -322,7 +322,7 @@ public final class EdhomeDesktop extends JFrame {
         startAutoSaveLoop();
         startProjectWorkReminderLoop();
 
-        boolean startMinimized = PREFS.getBoolean("startMinimized", false);
+        boolean startMinimized = launchInTray || PREFS.getBoolean("startMinimized", false);
         setVisible(!(startMinimized && trayIcon != null));
         scheduleDesktopUpdateCheck(8_000);
         SwingUtilities.invokeLater(() -> autoConnectSaved(true));
@@ -7493,6 +7493,8 @@ public final class EdhomeDesktop extends JFrame {
             desktopUpdateStatus.setForeground(APP_MUTED);
             updateSettings.add(autoCheck);
             updateSettings.add(checkNow);
+            content.add(windowsHubBackgroundSettings());
+            content.add(Box.createVerticalStrut(8));
             content.add(updateSettings);
             content.add(desktopUpdateStatus);
             content.add(Box.createVerticalStrut(12));
@@ -8804,6 +8806,48 @@ public final class EdhomeDesktop extends JFrame {
         "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
     private static final String AUTOSTART_NAME = "EDHOME Desktop Beta";
 
+    private JComponent windowsHubBackgroundSettings() {
+        JPanel panel = new JPanel(new BorderLayout(8, 4));
+        panel.setOpaque(false);
+        JCheckBox run = new JCheckBox("Uruchamiaj Hub w tle po zalogowaniu do Windows");
+        run.setOpaque(false);
+        run.setForeground(APP_TEXT);
+        run.setEnabled(false);
+        JLabel note = new JLabel("Zamknięcie okna zostawia Hub przy zegarze. Uśpiony komputer nie synchronizuje.");
+        note.setForeground(APP_MUTED);
+        panel.add(run, BorderLayout.NORTH);
+        panel.add(note, BorderLayout.SOUTH);
+        new SwingWorker<Boolean,Void>() {
+            @Override protected Boolean doInBackground() { return isAutostartEnabled(); }
+            @Override protected void done() {
+                try { run.setSelected(get()); }
+                catch(Exception ignored) {}
+                run.setEnabled(true);
+            }
+        }.execute();
+        run.addActionListener(e -> {
+            boolean enabled = run.isSelected();
+            run.setEnabled(false);
+            new SwingWorker<Void,Void>() {
+                @Override protected Void doInBackground() throws Exception {
+                    setAutostartEnabled(enabled);
+                    if (isAutostartEnabled() != enabled)
+                        throw new IOException("Windows nie potwierdził zmiany autostartu.");
+                    return null;
+                }
+                @Override protected void done() {
+                    try { get(); }
+                    catch(Exception error) {
+                        run.setSelected(!enabled);
+                        JOptionPane.showMessageDialog(EdhomeDesktop.this,
+                            "Nie udało się zmienić autostartu Huba. " + rootMessage(error));
+                    } finally { run.setEnabled(true); }
+                }
+            }.execute();
+        });
+        return panel;
+    }
+
     private static boolean isAutostartEnabled() {
         if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win"))
             return false;
@@ -8831,7 +8875,7 @@ public final class EdhomeDesktop extends JFrame {
         Process process;
         if (enabled) {
             Path launcher = desktopLauncher();
-            String command = "\"" + launcher.toString() + "\"";
+            String command = "\"" + launcher.toString() + "\" --tray";
             process = new ProcessBuilder("reg", "add", AUTOSTART_REGISTRY,
                 "/v", AUTOSTART_NAME, "/t", "REG_SZ", "/d", command, "/f")
                 .redirectErrorStream(true)

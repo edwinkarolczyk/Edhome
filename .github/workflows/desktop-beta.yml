@@ -1,7 +1,7 @@
 name: EDHOME Desktop Beta
 
 env:
-  DESKTOP_VERSION: "0.7.0.155"
+  DESKTOP_VERSION: "0.7.0.156"
 
 # Nie publikuj starszego instalatora po nowszym buildzie beta.
 concurrency:
@@ -139,5 +139,5 @@ jobs:
           $versionFile = "desktop/build/jpackage/EDHOME-Desktop-Beta/desktop-version.txt"
           gh release upload $tag $versionFile --repo $repo --clobber
           if ($LASTEXITCODE -ne 0) { throw "Nie opublikowano informacji o wersji." }
-          gh release edit $tag --repo $repo --title "EDHOME Desktop Beta $env:DESKTOP_VERSION" --notes "Windows $env:DESKTOP_VERSION — automatyczne sprawdzanie aktualizacji bez pobierania lub instalacji w tle."
+          gh release edit $tag --repo $repo --title "EDHOME Desktop Beta $env:DESKTOP_VERSION" --notes "Windows $env:DESKTOP_VERSION — autostart Huba i naprawa pustej odpowiedzi LAN; sprawdzanie aktualizacji bez instalacji w tle."
           if ($LASTEXITCODE -ne 0) { throw "Nie zaktualizowano opisu wydania." }

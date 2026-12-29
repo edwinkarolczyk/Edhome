@@ -154,181 +154,189 @@ final class DesktopHubServer implements AutoCloseable {
 
     private void handle(Socket peer) {
         try(peer) {
-            peer.setSoTimeout(15000);
-            InetAddress remote=peer.getInetAddress();
-            if(remote==null||!(remote instanceof Inet4Address)
-                    ||(!remote.isSiteLocalAddress()&&!remote.isLoopbackAddress())) {
-                reply(peer,403,"{\"error\":\"LAN_ONLY\"}",null);
-                return;
+            try {
+                handleRequest(peer);
+            } catch(Exception error) {
+                DesktopDiagnosticLog.error("HUB_API_CLIENT",error);
+                try { reply(peer,500,"{\"error\":\"SERVER_ERROR\"}",null); }
+                catch(Exception ignored) { /* Rozmówca mógł zamknąć połączenie. */ }
             }
-            InputStream raw=peer.getInputStream();
-            String headerText=readHttpHeaders(raw);
-            if(headerText==null||headerText.isBlank())return;
-            String[] headerLines=headerText.split("\\r\\n");
-            String request=headerLines[0];
-            String[] parts=request.split(" ");
-            if(parts.length<2){reply(peer,400,"{\"error\":\"BAD_REQUEST\"}",null);return;}
-            String method=parts[0].toUpperCase(Locale.ROOT);
-            String path=parts[1].split("\\?",2)[0];
-            String supplied="";
-            int contentLength=0;
-            String deviceId="";
-            String userId="";
-            String userName="";
-            String androidVersion="";
-            String baseSha="";
-            for(int i=1;i<headerLines.length;i++) {
-                String line=headerLines[i];
-                int colon=line.indexOf(':');
-                if(colon<=0)continue;
-                String name=line.substring(0,colon).trim().toLowerCase(Locale.ROOT);
-                String value=line.substring(colon+1).trim();
-                if("x-edhome-token".equals(name))supplied=value;
-                else if("content-length".equals(name)) {
-                    try{contentLength=Integer.parseInt(value);}
-                    catch(Exception ignored){contentLength=-1;}
-                } else if("x-edhome-device-id".equals(name))deviceId=value;
-                else if("x-edhome-user-id".equals(name))userId=value;
-                else if("x-edhome-user-name".equals(name))userName=value;
-                else if("x-edhome-android-version".equals(name))androidVersion=value;
-                else if("x-edhome-base-sha256".equals(name))baseSha=value;
-            }
-            if(!constantTimeEquals(token,supplied)) {
-                reply(peer,401,"{\"error\":\"PAIRING_REQUIRED\"}",null);
-                return;
-            }
-            if(contentLength<0||contentLength>MAX_BODY) {
-                reply(peer,413,"{\"error\":\"BODY_TOO_LARGE\"}",null);
-                return;
-            }
-            String body=contentLength==0?"":readBody(raw,contentLength);
-            ClientInfo client=new ClientInfo(clean(deviceId,96),clean(userId,96),
-                clean(userName,120),clean(androidVersion,64),
-                remote.getHostAddress(),System.currentTimeMillis());
-            if(!client.deviceId.isBlank()) {
-                ClientInfo previous=clients.get(client.deviceId);
-                if(previous!=null) {
-                    client=new ClientInfo(client.deviceId,
-                        client.userId.isBlank()?previous.userId:client.userId,
-                        client.userName.isBlank()?previous.userName:client.userName,
-                        client.version.isBlank()?previous.version:client.version,
-                        client.address,client.seenAt);
-                }
-                clients.put(client.deviceId,client);
-                host.registered(client);
-            }
-
-            if("GET".equals(method)&&"/status".equals(path)) {
-                JsonObject root=new JsonObject();
-                root.addProperty("ok",true);
-                root.addProperty("desktopId",desktopId);
-                root.addProperty("version",desktopVersion);
-                root.addProperty("protocolVersion",2);
-                root.addProperty("port",PORT);
-                root.addProperty("initialized",host.initialized());
-                root.addProperty("revision",host.revision());
-                root.addProperty("phones",recentClientCount(180000L));
-                reply(peer,200,root.toString(),null);
-                return;
-            }
-            if("GET".equals(method)&&"/state".equals(path)) {
-                boolean initialized=host.initialized();
-                String snapshot=initialized?host.snapshot():"";
-                JsonObject root=new JsonObject();
-                root.addProperty("revision",initialized?host.revision():0L);
-                root.addProperty("initialized",initialized);
-                root.addProperty("snapshotSha256",
-                    initialized?sha256(snapshot):"");
-                root.addProperty("desktopId",desktopId);
-                root.addProperty("version",desktopVersion);
-                root.addProperty("protocolVersion",2);
-                reply(peer,200,root.toString(),null);
-                return;
-            }
-            if("POST".equals(method)&&"/register".equals(path)) {
-                if(body.length()>4096) {
-                    reply(peer,413,"{\"error\":\"REGISTER_TOO_LARGE\"}",null);
-                    return;
-                }
-                if(!body.isBlank()) {
-                    JsonObject json=JsonParser.parseString(body).getAsJsonObject();
-                    String id=clean(json.has("deviceId")?json.get("deviceId").getAsString():"",96);
-                    String uid=clean(json.has("userId")?json.get("userId").getAsString():"",96);
-                    String uname=clean(json.has("userName")?json.get("userName").getAsString():"",120);
-                    String ver=clean(json.has("version")?json.get("version").getAsString():"",64);
-                    if(!id.isBlank()) {
-                        client=new ClientInfo(id,uid,uname,ver,
-                            remote.getHostAddress(),System.currentTimeMillis());
-                        clients.put(id,client);
-                        host.registered(client);
-                    }
-                }
-                reply(peer,200,"{\"ok\":true}",null);
-                return;
-            }
-            // Diagnostyka nie dotyka stanu danych ani blokady konfliktu.
-            // Telefon jest klientem Huba także podczas uzgadniania baz.
-            if("POST".equals(method)&&"/diagnostics-upload".equals(path)) {
-                if(body.getBytes(StandardCharsets.UTF_8).length>3*1024*1024) {
-                    reply(peer,413,"{\"error\":\"DIAGNOSTICS_TOO_LARGE\"}",null);
-                    return;
-                }
-                JsonObject received=JsonParser.parseString(body).getAsJsonObject();
-                String log=received.has("log")&&received.get("log").isJsonPrimitive()
-                    ?received.get("log").getAsString():"";
-                String receipt = DesktopDiagnosticLog.receivePhoneDiagnostics(
-                    client.deviceId,client.version,log);
-                // Receipt is tied to persisted bytes; phone must verify it
-                // before deleting the matching local diagnostic segment.
-                reply(peer,200,"{\"ok\":true,\"transferId\":\""+receipt+"\"}",null);
-                return;
-            }
-            if("GET".equals(method)&&"/snapshot".equals(path)) {
-                String snapshot=host.snapshot();
-                reply(peer,200,snapshot,sha256(snapshot));
-                return;
-            }
-            if("POST".equals(method)&&"/snapshot".equals(path)) {
-                try {
-                    String snapshot=host.replace(body,baseSha,client);
-                    reply(peer,200,snapshot,sha256(snapshot));
-                } catch(Conflict conflict) {
-                    JsonObject error=new JsonObject();
-                    error.addProperty("error","CONFLICT");
-                    error.addProperty("table",conflict.table);
-                    error.addProperty("rowKey",conflict.rowKey);
-                    error.addProperty("message",conflict.getMessage());
-                    reply(peer,409,error.toString(),null);
-                }
-                return;
-            }
-            if("POST".equals(method)&&"/bootstrap".equals(path)) {
-                String snapshot=host.bootstrap(body,client);
-                reply(peer,200,snapshot,sha256(snapshot));
-                return;
-            }
-            if("POST".equals(method)&&("/patch".equals(path)
-                    ||"/resolve-phone".equals(path))) {
-                try {
-                    String snapshot=host.patch(body,client,
-                        "/resolve-phone".equals(path));
-                    reply(peer,200,snapshot,sha256(snapshot));
-                } catch(Conflict conflict) {
-                    JsonObject error=new JsonObject();
-                    error.addProperty("error","CONFLICT");
-                    error.addProperty("table",conflict.table);
-                    error.addProperty("rowKey",conflict.rowKey);
-                    error.addProperty("message",conflict.getMessage());
-                    reply(peer,409,error.toString(),null);
-                }
-                return;
-            }
-            reply(peer,404,"{\"error\":\"NOT_FOUND\"}",null);
-        } catch(Exception error) {
-            DesktopDiagnosticLog.error("HUB_API_CLIENT",error);
-            try{reply(peer,500,"{\"error\":\"SERVER_ERROR\"}",null);}
-            catch(Exception ignored){}
+        } catch(IOException closeError) {
+            DesktopDiagnosticLog.error("HUB_API_CLOSE",closeError);
         }
+    }
+
+    private void handleRequest(Socket peer) throws Exception {
+        peer.setSoTimeout(15000);
+        InetAddress remote=peer.getInetAddress();
+        if(remote==null||!(remote instanceof Inet4Address)
+                ||(!remote.isSiteLocalAddress()&&!remote.isLoopbackAddress())) {
+            reply(peer,403,"{\"error\":\"LAN_ONLY\"}",null);
+            return;
+        }
+        InputStream raw=peer.getInputStream();
+        String headerText=readHttpHeaders(raw);
+        if(headerText==null||headerText.isBlank())return;
+        String[] headerLines=headerText.split("\\r\\n");
+        String request=headerLines[0];
+        String[] parts=request.split(" ");
+        if(parts.length<2){reply(peer,400,"{\"error\":\"BAD_REQUEST\"}",null);return;}
+        String method=parts[0].toUpperCase(Locale.ROOT);
+        String path=parts[1].split("\\?",2)[0];
+        String supplied="";
+        int contentLength=0;
+        String deviceId="";
+        String userId="";
+        String userName="";
+        String androidVersion="";
+        String baseSha="";
+        for(int i=1;i<headerLines.length;i++) {
+            String line=headerLines[i];
+            int colon=line.indexOf(':');
+            if(colon<=0)continue;
+            String name=line.substring(0,colon).trim().toLowerCase(Locale.ROOT);
+            String value=line.substring(colon+1).trim();
+            if("x-edhome-token".equals(name))supplied=value;
+            else if("content-length".equals(name)) {
+                try{contentLength=Integer.parseInt(value);}
+                catch(Exception ignored){contentLength=-1;}
+            } else if("x-edhome-device-id".equals(name))deviceId=value;
+            else if("x-edhome-user-id".equals(name))userId=value;
+            else if("x-edhome-user-name".equals(name))userName=value;
+            else if("x-edhome-android-version".equals(name))androidVersion=value;
+            else if("x-edhome-base-sha256".equals(name))baseSha=value;
+        }
+        if(!constantTimeEquals(token,supplied)) {
+            reply(peer,401,"{\"error\":\"PAIRING_REQUIRED\"}",null);
+            return;
+        }
+        if(contentLength<0||contentLength>MAX_BODY) {
+            reply(peer,413,"{\"error\":\"BODY_TOO_LARGE\"}",null);
+            return;
+        }
+        String body=contentLength==0?"":readBody(raw,contentLength);
+        ClientInfo client=new ClientInfo(clean(deviceId,96),clean(userId,96),
+            clean(userName,120),clean(androidVersion,64),
+            remote.getHostAddress(),System.currentTimeMillis());
+        if(!client.deviceId.isBlank()) {
+            ClientInfo previous=clients.get(client.deviceId);
+            if(previous!=null) {
+                client=new ClientInfo(client.deviceId,
+                    client.userId.isBlank()?previous.userId:client.userId,
+                    client.userName.isBlank()?previous.userName:client.userName,
+                    client.version.isBlank()?previous.version:client.version,
+                    client.address,client.seenAt);
+            }
+            clients.put(client.deviceId,client);
+            host.registered(client);
+        }
+
+        if("GET".equals(method)&&"/status".equals(path)) {
+            JsonObject root=new JsonObject();
+            root.addProperty("ok",true);
+            root.addProperty("desktopId",desktopId);
+            root.addProperty("version",desktopVersion);
+            root.addProperty("protocolVersion",2);
+            root.addProperty("port",PORT);
+            root.addProperty("initialized",host.initialized());
+            root.addProperty("revision",host.revision());
+            root.addProperty("phones",recentClientCount(180000L));
+            reply(peer,200,root.toString(),null);
+            return;
+        }
+        if("GET".equals(method)&&"/state".equals(path)) {
+            boolean initialized=host.initialized();
+            String snapshot=initialized?host.snapshot():"";
+            JsonObject root=new JsonObject();
+            root.addProperty("revision",initialized?host.revision():0L);
+            root.addProperty("initialized",initialized);
+            root.addProperty("snapshotSha256",
+                initialized?sha256(snapshot):"");
+            root.addProperty("desktopId",desktopId);
+            root.addProperty("version",desktopVersion);
+            root.addProperty("protocolVersion",2);
+            reply(peer,200,root.toString(),null);
+            return;
+        }
+        if("POST".equals(method)&&"/register".equals(path)) {
+            if(body.length()>4096) {
+                reply(peer,413,"{\"error\":\"REGISTER_TOO_LARGE\"}",null);
+                return;
+            }
+            if(!body.isBlank()) {
+                JsonObject json=JsonParser.parseString(body).getAsJsonObject();
+                String id=clean(json.has("deviceId")?json.get("deviceId").getAsString():"",96);
+                String uid=clean(json.has("userId")?json.get("userId").getAsString():"",96);
+                String uname=clean(json.has("userName")?json.get("userName").getAsString():"",120);
+                String ver=clean(json.has("version")?json.get("version").getAsString():"",64);
+                if(!id.isBlank()) {
+                    client=new ClientInfo(id,uid,uname,ver,
+                        remote.getHostAddress(),System.currentTimeMillis());
+                    clients.put(id,client);
+                    host.registered(client);
+                }
+            }
+            reply(peer,200,"{\"ok\":true}",null);
+            return;
+        }
+        // Diagnostyka nie dotyka stanu danych ani blokady konfliktu.
+        // Telefon jest klientem Huba także podczas uzgadniania baz.
+        if("POST".equals(method)&&"/diagnostics-upload".equals(path)) {
+            if(body.getBytes(StandardCharsets.UTF_8).length>3*1024*1024) {
+                reply(peer,413,"{\"error\":\"DIAGNOSTICS_TOO_LARGE\"}",null);
+                return;
+            }
+            JsonObject received=JsonParser.parseString(body).getAsJsonObject();
+            String log=received.has("log")&&received.get("log").isJsonPrimitive()
+                ?received.get("log").getAsString():"";
+            String receipt = DesktopDiagnosticLog.receivePhoneDiagnostics(
+                client.deviceId,client.version,log);
+            // Receipt is tied to persisted bytes; phone must verify it
+            // before deleting the matching local diagnostic segment.
+            reply(peer,200,"{\"ok\":true,\"transferId\":\""+receipt+"\"}",null);
+            return;
+        }
+        if("GET".equals(method)&&"/snapshot".equals(path)) {
+            String snapshot=host.snapshot();
+            reply(peer,200,snapshot,sha256(snapshot));
+            return;
+        }
+        if("POST".equals(method)&&"/snapshot".equals(path)) {
+            try {
+                String snapshot=host.replace(body,baseSha,client);
+                reply(peer,200,snapshot,sha256(snapshot));
+            } catch(Conflict conflict) {
+                JsonObject error=new JsonObject();
+                error.addProperty("error","CONFLICT");
+                error.addProperty("table",conflict.table);
+                error.addProperty("rowKey",conflict.rowKey);
+                error.addProperty("message",conflict.getMessage());
+                reply(peer,409,error.toString(),null);
+            }
+            return;
+        }
+        if("POST".equals(method)&&"/bootstrap".equals(path)) {
+            String snapshot=host.bootstrap(body,client);
+            reply(peer,200,snapshot,sha256(snapshot));
+            return;
+        }
+        if("POST".equals(method)&&("/patch".equals(path)
+                ||"/resolve-phone".equals(path))) {
+            try {
+                String snapshot=host.patch(body,client,
+                    "/resolve-phone".equals(path));
+                reply(peer,200,snapshot,sha256(snapshot));
+            } catch(Conflict conflict) {
+                JsonObject error=new JsonObject();
+                error.addProperty("error","CONFLICT");
+                error.addProperty("table",conflict.table);
+                error.addProperty("rowKey",conflict.rowKey);
+                error.addProperty("message",conflict.getMessage());
+                reply(peer,409,error.toString(),null);
+            }
+            return;
+        }
+        reply(peer,404,"{\"error\":\"NOT_FOUND\"}",null);
     }
 
     private void startDiscovery() {

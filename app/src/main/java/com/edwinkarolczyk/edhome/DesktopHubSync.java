@@ -1025,7 +1025,7 @@ final class DesktopHubSync {
             } catch(Exception problem) {
                 out.append("TCP/HTTP ").append(address).append(":").append(PORT)
                     .append(" → BRAK POŁĄCZENIA • ")
-                    .append(problem.getClass().getSimpleName()).append("\n");
+                    .append(shortMessage(problem)).append("\n");
             }
         }
         for(LanRoute route:routes) {
@@ -1052,6 +1052,7 @@ final class DesktopHubSync {
             connection.setUseCaches(false);
             connection.setRequestMethod(method);
             connection.setRequestProperty("Accept","application/json");
+            connection.setRequestProperty("Connection","close");
             connection.setRequestProperty("X-EDHOME-TOKEN",prefs.getString(PREF_TOKEN,""));
             connection.setRequestProperty("X-EDHOME-DEVICE-ID",deviceId(prefs));
             connection.setRequestProperty("X-EDHOME-ANDROID-VERSION",BuildConfig.VERSION_NAME);
@@ -1074,7 +1075,11 @@ final class DesktopHubSync {
             InputStream input=code>=400?connection.getErrorStream():connection.getInputStream();
             String response=input==null?"":readBounded(input,DataBackup.MAX_BYTES);
             String sha=connection.getHeaderField("X-EDHOME-SNAPSHOT-SHA256");
+            if(code>=500)
+                throw new HubReplyException("Hub zwrócił HTTP "+code+" ("+path+"). Sprawdź log Desktopu.",null);
             return new HttpResult(code,response,sha==null?"":sha);
+        } catch(java.io.EOFException error) {
+            throw new HubReplyException("Hub przerwał odpowiedź ("+path+"). Ponawiam połączenie.",error);
         } finally {
             connection.disconnect();
         }
@@ -1575,7 +1580,12 @@ final class DesktopHubSync {
         }
     }
 
+    private static final class HubReplyException extends java.io.IOException {
+        HubReplyException(String message,Throwable cause) { super(message,cause); }
+    }
+
     private static String shortMessage(Throwable error) {
+        if(error instanceof HubReplyException)return error.getMessage();
         Throwable current=error;
         while(current.getCause()!=null)current=current.getCause();
         String message=current.getMessage();

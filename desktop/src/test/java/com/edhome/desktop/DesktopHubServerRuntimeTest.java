@@ -94,6 +94,40 @@ final class DesktopHubServerRuntimeTest {
     }
 
     @Test
+    void failedHubRequestReturnsHttpAndNextRequestCanReconnect() throws Exception {
+        java.util.concurrent.atomic.AtomicBoolean fail = new java.util.concurrent.atomic.AtomicBoolean(true);
+        DesktopHubServer.Host host = new DesktopHubServer.Host() {
+            @Override public String snapshot(){return "{\"schema\":1}";}
+            @Override public String bootstrap(String incoming,DesktopHubServer.ClientInfo client){return incoming;}
+            @Override public String patch(String incoming,DesktopHubServer.ClientInfo client,boolean phoneWins){return incoming;}
+            @Override public String replace(String incoming,String baseSha,DesktopHubServer.ClientInfo client){return incoming;}
+            @Override public long revision(){return 7L;}
+            @Override public boolean initialized(){return true;}
+            @Override public void registered(DesktopHubServer.ClientInfo client) {
+                if (fail.getAndSet(false)) throw new IllegalStateException("test: chwilowa awaria Huba");
+            }
+        };
+        try (DesktopHubServer server = new DesktopHubServer(DESKTOP_ID,"0.7.0.156",TOKEN,host)) {
+            server.start();
+            HttpURLConnection first = openStatus(TOKEN);
+            first.setRequestProperty("X-EDHOME-DEVICE-ID","test-reconnect");
+            try {
+                assertEquals(500,first.getResponseCode());
+                try (var body = first.getErrorStream()) {
+                    assertEquals("{\"error\":\"SERVER_ERROR\"}",
+                        new String(body.readAllBytes(),StandardCharsets.UTF_8));
+                }
+            } finally { first.disconnect(); }
+            HttpURLConnection next = openStatus(TOKEN);
+            next.setRequestProperty("X-EDHOME-DEVICE-ID","test-reconnect");
+            try {
+                assertEquals(200,next.getResponseCode());
+                assertTrue(read(next).contains(DESKTOP_ID));
+            } finally { next.disconnect(); }
+        }
+    }
+
+    @Test
     void servesAuthenticatedStatusRejectsBadTokenAndAnswersDiscovery() throws Exception {
         DesktopHubServer.Host host=new DesktopHubServer.Host() {
             @Override public String snapshot(){return "{\"schema\":1}";}

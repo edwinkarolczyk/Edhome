@@ -1,3 +1,9 @@
+## 2026-12-29 — Odpowiedź LAN i autostart (Android Beta 0.8.1.194 / 387, Desktop Beta 0.7.0.156)
+
+- Hub Windows zwraca błąd HTTP zamiast zamykać gniazdo bez odpowiedzi; telefon opisuje przerwany etap i ponawia dotychczasowym mechanizmem.
+- Ustawienia Desktopu: przełącznik startu Huba w zasobniku po zalogowaniu do Windows. Komputer musi być wybudzony.
+- Zachowano parowanie, konflikty i dane. Bez zmian Stable i SUPLA.
+
 ## 2026-12-28 — Czytelniejsza Sterownia SUPLA (Android Beta 0.8.1.193 / 386)
 
 - Osobne karty Pompy ciepła, Bufora, Rozdzielacza 1 i Rozdzielacza 2, z rozróżnieniem temperatur symulowanych i zmierzonych oraz ich różnicy.
