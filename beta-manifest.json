@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 387,
-  "versionName": "0.8.1.194",
-  "changelog": "EDHOME Beta 0.8.1.194 — Hub Windows zwraca błąd HTTP zamiast zamykać gniazdo bez odpowiedzi; telefon opisuje przerwany etap i ponawia dotychczasowym mechanizmem. Ustawienia Desktopu: przełącznik startu Huba w zasobniku po zalogowaniu do Windows. Komputer musi być wybudzony. Zachowano parowanie, konflikty i dane. Bez zmian Stable i SUPLA. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.194/edhome-beta.apk",
-  "sha256": "761bd380dccf970c0f0e406b787d14f23dca65a9eff548e1c67ceac1d528f595"
+  "versionCode": 388,
+  "versionName": "0.8.1.195",
+  "changelog": "EDHOME Beta 0.8.1.195 — Projekty w motywie grafitowym i czarno-białym korzystają ze wspólnego nagłówka i klikalnego statusu PC. Nawigacja do startu i listy projektów zostaje. Po potwierdzonej i świeżej synchronizacji rutynowe sprawdzanie nie udaje ponownego łączenia. Konflikty i rzeczywiste problemy nadal są widoczne. Bez zmian w danych, protokole synchronizacji, SUPLA, Desktopie i Stable. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.195/edhome-beta.apk",
+  "sha256": "deabf1152b75d4b7e81214cadd868c87fab4d4620e3b2233a73b1854b60831b2"
 }
