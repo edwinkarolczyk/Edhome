@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 389,
-  "versionName": "0.8.1.196",
-  "changelog": "EDHOME Beta 0.8.1.196 — Zielony: potwierdzony dostępny PC. Żółty: faktyczny transfer albo oczekiwanie na połączenie lub decyzję. Czerwony: brak odpowiedzi lub błąd wymiany, opisane osobno. Krótki wynik po wymianie; brak powiadomień po automatycznym sprawdzeniu bez zmian. Ręczne sprawdzenie pokazuje wynik. Bez zmian w protokole, danych, Desktopie, SUPLA i Stable. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.196/edhome-beta.apk",
-  "sha256": "191d7edef8b9088968125fa18aacb2e7df5122742a10dc3166cbc4d7a497d8ec"
+  "versionCode": 390,
+  "versionName": "1.00",
+  "changelog": "EDHOME Beta 1.00 — Android przechodzi na numerację 1.00, 1.01, … z nadal rosnącym numerem kompilacji. Windows pokazuje 0.99, lecz zachowuje czteroczęściowy numer dla instalatora i starszego mechanizmu aktualizacji. 0.99 oznacza, że zakres Desktopu nie jest jeszcze równy aplikacji Android, a nie liczbę brakujących funkcji. Bez zmian w parowaniu, danych, protokole synchronizacji i kanale Stable. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v1.00/edhome-beta.apk",
+  "sha256": "c01aa001b58c2a0196fa269a2fffa581265ffa355a254b41e5598a8befb33f65"
 }
