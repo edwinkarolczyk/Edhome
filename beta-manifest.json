@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 388,
-  "versionName": "0.8.1.195",
-  "changelog": "EDHOME Beta 0.8.1.195 — Projekty w motywie grafitowym i czarno-białym korzystają ze wspólnego nagłówka i klikalnego statusu PC. Nawigacja do startu i listy projektów zostaje. Po potwierdzonej i świeżej synchronizacji rutynowe sprawdzanie nie udaje ponownego łączenia. Konflikty i rzeczywiste problemy nadal są widoczne. Bez zmian w danych, protokole synchronizacji, SUPLA, Desktopie i Stable. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.195/edhome-beta.apk",
-  "sha256": "deabf1152b75d4b7e81214cadd868c87fab4d4620e3b2233a73b1854b60831b2"
+  "versionCode": 389,
+  "versionName": "0.8.1.196",
+  "changelog": "EDHOME Beta 0.8.1.196 — Zielony: potwierdzony dostępny PC. Żółty: faktyczny transfer albo oczekiwanie na połączenie lub decyzję. Czerwony: brak odpowiedzi lub błąd wymiany, opisane osobno. Krótki wynik po wymianie; brak powiadomień po automatycznym sprawdzeniu bez zmian. Ręczne sprawdzenie pokazuje wynik. Bez zmian w protokole, danych, Desktopie, SUPLA i Stable. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v0.8.1.196/edhome-beta.apk",
+  "sha256": "191d7edef8b9088968125fa18aacb2e7df5122742a10dc3166cbc4d7a497d8ec"
 }
