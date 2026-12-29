@@ -69,7 +69,7 @@ import java.util.zip.ZipInputStream;
 public final class EdhomeDesktop extends JFrame {
     private static final int PORT = 45823;
     private static final int PAIR_PORT = 45824;
-    private static final String DESKTOP_VERSION = "0.7.0.154";
+    private static final String DESKTOP_VERSION = "0.7.0.155";
     private static final String ANDROID_COMPAT_VERSION = "0.8.0.44";
     private static final int HUB_FIREWALL_RULE_VERSION = 2;
     private static Color APP_BG = new Color(16, 20, 27);
@@ -131,6 +131,13 @@ public final class EdhomeDesktop extends JFrame {
     private long lastHubRestartAttemptAt;
     private javax.swing.Timer autoSaveTimer;
     private javax.swing.Timer projectWorkReminderTimer;
+    private static final String DESKTOP_AUTO_UPDATE_PREF = "desktopAutoCheckUpdates";
+    private javax.swing.Timer desktopUpdateTimer;
+    private SwingWorker<java.util.Optional<String>,Void> desktopUpdateCheck;
+    private final JButton desktopUpdateNotice = new JButton();
+    private JLabel desktopUpdateStatus;
+    private String desktopUpdateText = "Jeszcze nie sprawdzano w tej sesji.";
+    private String desktopUpdateNotified = "";
     private boolean autoSaving;
     private boolean editingDialog;
     private final Map<String,Integer> sectionScrollY = new java.util.HashMap<>();
@@ -317,6 +324,7 @@ public final class EdhomeDesktop extends JFrame {
 
         boolean startMinimized = PREFS.getBoolean("startMinimized", false);
         setVisible(!(startMinimized && trayIcon != null));
+        scheduleDesktopUpdateCheck(8_000);
         SwingUtilities.invokeLater(() -> autoConnectSaved(true));
     }
 
@@ -338,6 +346,10 @@ public final class EdhomeDesktop extends JFrame {
         connection.setAlignmentX(Component.RIGHT_ALIGNMENT);
         states.add(apiStatus);
         states.add(connection);
+        desktopUpdateNotice.setAlignmentX(Component.RIGHT_ALIGNMENT);
+        desktopUpdateNotice.setVisible(false);
+        desktopUpdateNotice.addActionListener(e -> openDesktopRelease());
+        states.add(desktopUpdateNotice);
         bar.add(title, BorderLayout.WEST);
         bar.add(states, BorderLayout.EAST);
         return bar;
@@ -7463,6 +7475,29 @@ public final class EdhomeDesktop extends JFrame {
         content.add(timerCard);
         content.add(Box.createVerticalStrut(12));
 
+        if (isWindowsDesktop()) {
+            JPanel updateSettings = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+            updateSettings.setOpaque(false);
+            JCheckBox autoCheck = new JCheckBox("Sprawdzaj aktualizacje automatycznie",
+                PREFS.getBoolean(DESKTOP_AUTO_UPDATE_PREF, true));
+            autoCheck.setOpaque(false);
+            autoCheck.setForeground(APP_TEXT);
+            autoCheck.addActionListener(e -> {
+                PREFS.putBoolean(DESKTOP_AUTO_UPDATE_PREF, autoCheck.isSelected());
+                if (autoCheck.isSelected()) scheduleDesktopUpdateCheck(1_000);
+                else if (desktopUpdateTimer != null) desktopUpdateTimer.stop();
+            });
+            JButton checkNow = actionButton("Sprawdź teraz");
+            checkNow.addActionListener(e -> checkDesktopUpdate(true));
+            desktopUpdateStatus = new JLabel(desktopUpdateText);
+            desktopUpdateStatus.setForeground(APP_MUTED);
+            updateSettings.add(autoCheck);
+            updateSettings.add(checkNow);
+            content.add(updateSettings);
+            content.add(desktopUpdateStatus);
+            content.add(Box.createVerticalStrut(12));
+        }
+
         JPanel actions = new JPanel(new GridLayout(7, 1, 0, 8));
         actions.setBackground(APP_BG);
         JButton qrPair = actionButton("Połącz telefon przez QR");
@@ -8516,6 +8551,8 @@ public final class EdhomeDesktop extends JFrame {
     }
 
     private void shutdownDesktop() {
+        if (desktopUpdateTimer != null) desktopUpdateTimer.stop();
+        if (desktopUpdateCheck != null) desktopUpdateCheck.cancel(true);
         if (reconnectTimer != null) reconnectTimer.stop();
         if (autoSaveTimer != null) autoSaveTimer.stop();
         if (qrPairingSession != null) qrPairingSession.close();
@@ -8810,6 +8847,77 @@ public final class EdhomeDesktop extends JFrame {
         int code = process.waitFor();
         if (code != 0 && !( !enabled && code == 1 ))
             throw new IOException("Windows zwrócił błąd " + code + ": " + output.trim());
+    }
+
+    private static boolean isWindowsDesktop() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
+    }
+
+    private void scheduleDesktopUpdateCheck(int delayMs) {
+        if (!isWindowsDesktop() || !PREFS.getBoolean(DESKTOP_AUTO_UPDATE_PREF, true)) return;
+        if (desktopUpdateTimer != null) desktopUpdateTimer.stop();
+        desktopUpdateTimer = new javax.swing.Timer(delayMs, e -> checkDesktopUpdate(false));
+        desktopUpdateTimer.setRepeats(false);
+        desktopUpdateTimer.start();
+    }
+
+    private void setDesktopUpdateText(String text) {
+        desktopUpdateText = text;
+        if (desktopUpdateStatus != null) desktopUpdateStatus.setText(text);
+    }
+
+    private void checkDesktopUpdate(boolean manual) {
+        if (!isWindowsDesktop() || desktopUpdateCheck != null ||
+            (!manual && !PREFS.getBoolean(DESKTOP_AUTO_UPDATE_PREF, true))) return;
+        if (desktopUpdateTimer != null) desktopUpdateTimer.stop();
+        setDesktopUpdateText("Sprawdzanie aktualizacji…");
+        desktopUpdateCheck = new SwingWorker<java.util.Optional<String>,Void>() {
+            @Override protected java.util.Optional<String> doInBackground() throws Exception {
+                return DesktopUpdateCheck.findNewer(DESKTOP_VERSION);
+            }
+            @Override protected void done() {
+                desktopUpdateCheck = null;
+                if (isCancelled()) return;
+                int nextDelay = (int) TimeUnit.HOURS.toMillis(6);
+                try {
+                    String version=get().orElse("");
+                    desktopUpdateNotice.setVisible(!version.isEmpty());
+                    if (version.isEmpty()) {
+                        setDesktopUpdateText("Masz aktualną wersję EDHOME Desktop Beta.");
+                    } else {
+                        desktopUpdateNotice.setText("Dostępna aktualizacja " + version + " · Zobacz");
+                        setDesktopUpdateText("Dostępna aktualizacja: " + version + ".");
+                        if (!isVisible() && trayIcon != null && !version.equals(desktopUpdateNotified)) {
+                            trayIcon.displayMessage("EDHOME Desktop",
+                                "Dostępna wersja " + version + ". Nic nie zainstalowano.",
+                                TrayIcon.MessageType.INFO);
+                            desktopUpdateNotified = version;
+                        }
+                    }
+                } catch (Exception ex) {
+                    setDesktopUpdateText("Nie udało się sprawdzić. Spróbuj ponownie później.");
+                    nextDelay = (int) TimeUnit.MINUTES.toMillis(15);
+                }
+                scheduleDesktopUpdateCheck(nextDelay);
+            }
+        };
+        desktopUpdateCheck.execute();
+    }
+
+    private void openDesktopRelease() {
+        new SwingWorker<Void,Void>() {
+            @Override protected Void doInBackground() throws Exception {
+                Desktop.getDesktop().browse(DesktopUpdateCheck.RELEASE);
+                return null;
+            }
+            @Override protected void done() {
+                try { get(); }
+                catch (Exception ex) {
+                    JOptionPane.showMessageDialog(EdhomeDesktop.this,
+                        "Nie można otworzyć wydania.\n" + DesktopUpdateCheck.RELEASE);
+                }
+            }
+        }.execute();
     }
 
     private void oneClickDesktopUpdate(JButton trigger) {

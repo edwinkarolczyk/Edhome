@@ -37,7 +37,9 @@ Funkcja może mieć inną formę na PC i telefonie, jeżeli rezultat danych i re
 
 Pipeline wydania uruchamia `EDHOME-Desktop-Beta.exe --smoke-test` z gotowego app-image przed utworzeniem i publikacją instalatora, aby wykryć problemy z uruchomieniem JVM.
 
-## Aktualny stan Desktop — 0.7.0.154
+## Aktualny stan Desktop — 0.7.0.155
+
+Windows Beta sprawdza aktualizacje w tle po uruchomieniu i co 6 godzin. Niczego automatycznie nie instaluje. W Ustawieniach można wyłączyć sprawdzanie lub użyć przycisku „Sprawdź teraz”.
 
 - Ustawienia → Motyw EDHOME: opcjonalny Czarno-biały obok Grafitowego. Po zmianie zamknij EDHOME całkowicie i uruchom ponownie.
 
