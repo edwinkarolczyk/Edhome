@@ -94,6 +94,63 @@ final class DesktopHubServerRuntimeTest {
     }
 
     @Test
+    void conflictFromSwingQueueReachesPhoneWithoutReplacingData() throws Exception {
+        var retained = new java.util.concurrent.atomic.AtomicReference<>("{\"desktop\":true}");
+        DesktopHubServer.Host host = new DesktopHubServer.Host() {
+            @Override public String snapshot(){return retained.get();}
+            @Override public String bootstrap(String incoming,DesktopHubServer.ClientInfo client){return incoming;}
+            @Override public String patch(String incoming,DesktopHubServer.ClientInfo client,boolean phoneWins)
+                    throws Exception {
+                return EdhomeDesktop.onEdt(()->{
+                    assertTrue(javax.swing.SwingUtilities.isEventDispatchThread());
+                    throw new DesktopHubServer.Conflict("tasks","13","Konflikt zadania");
+                });
+            }
+            @Override public String replace(String incoming,String baseSha,DesktopHubServer.ClientInfo client)
+                    throws Exception {
+                return EdhomeDesktop.onEdt(()->{
+                    assertTrue(javax.swing.SwingUtilities.isEventDispatchThread());
+                    if(!"trusted-base".equals(baseSha))
+                        throw new DesktopHubServer.Conflict("settings","","Desktop ma nowsze dane");
+                    retained.set(incoming);
+                    return incoming;
+                });
+            }
+            @Override public long revision(){return 7L;}
+            @Override public boolean initialized(){return true;}
+            @Override public void registered(DesktopHubServer.ClientInfo client){}
+        };
+        try (DesktopHubServer server = new DesktopHubServer(DESKTOP_ID,"0.7.0.157",TOKEN,host)) {
+            server.start();
+            for(String route:new String[]{"snapshot","patch","resolve-phone"}) {
+                HttpURLConnection request=(HttpURLConnection)new URL(
+                    "http://127.0.0.1:"+DesktopHubServer.PORT+"/"+route).openConnection();
+                request.setReadTimeout(2500);
+                request.setConnectTimeout(2500);
+                request.setRequestMethod("POST");
+                request.setRequestProperty("X-EDHOME-TOKEN",TOKEN);
+                request.setRequestProperty("X-EDHOME-BASE-SHA256","stale-base");
+                request.setDoOutput(true);
+                byte[] attempted="{\"phone\":true}".getBytes(StandardCharsets.UTF_8);
+                request.setFixedLengthStreamingMode(attempted.length);
+                try {
+                    try (var body=request.getOutputStream()) { body.write(attempted); }
+                    assertEquals(409,request.getResponseCode(),route);
+                    try (var body=request.getErrorStream()) {
+                        var response=com.google.gson.JsonParser.parseString(
+                            new String(body.readAllBytes(),StandardCharsets.UTF_8)).getAsJsonObject();
+                        assertEquals("CONFLICT",response.get("error").getAsString());
+                        assertEquals(route.equals("snapshot")?"settings":"tasks",
+                            response.get("table").getAsString());
+                        assertEquals(route.equals("snapshot")?"":"13",response.get("rowKey").getAsString());
+                    }
+                } finally { request.disconnect(); }
+            }
+            assertEquals("{\"desktop\":true}",retained.get());
+        }
+    }
+
+    @Test
     void failedHubRequestReturnsHttpAndNextRequestCanReconnect() throws Exception {
         java.util.concurrent.atomic.AtomicBoolean fail = new java.util.concurrent.atomic.AtomicBoolean(true);
         DesktopHubServer.Host host = new DesktopHubServer.Host() {

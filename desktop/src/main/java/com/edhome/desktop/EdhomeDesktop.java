@@ -69,7 +69,7 @@ import java.util.zip.ZipInputStream;
 public final class EdhomeDesktop extends JFrame {
     private static final int PORT = 45823;
     private static final int PAIR_PORT = 45824;
-    private static final String DESKTOP_VERSION = "0.7.0.156";
+    private static final String DESKTOP_VERSION = "0.7.0.157";
     private static final String ANDROID_COMPAT_VERSION = "0.8.0.44";
     private static final int HUB_FIREWALL_RULE_VERSION = 2;
     private static Color APP_BG = new Color(16, 20, 27);
@@ -462,12 +462,18 @@ public final class EdhomeDesktop extends JFrame {
         }
     }
 
-    private <T> T onEdt(Callable<T> work) throws Exception {
+    static <T> T onEdt(Callable<T> work) throws Exception {
         if(SwingUtilities.isEventDispatchThread())return work.call();
         java.util.concurrent.FutureTask<T> task=
             new java.util.concurrent.FutureTask<>(work);
         SwingUtilities.invokeLater(task);
-        return task.get(20,TimeUnit.SECONDS);
+        try {
+            return task.get(20,TimeUnit.SECONDS);
+        } catch(java.util.concurrent.ExecutionException wrapped) {
+            // HTTP maps typed conflicts to 409. Do not mask them with FutureTask's wrapper.
+            if(wrapped.getCause() instanceof DesktopHubServer.Conflict conflict)throw conflict;
+            throw wrapped;
+        }
     }
 
     private String hubSnapshotJson() throws Exception {
