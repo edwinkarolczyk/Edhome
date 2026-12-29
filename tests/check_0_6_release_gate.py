@@ -22,7 +22,7 @@ stable_manifest=(root/"app/src/main/AndroidManifest.xml").read_text(encoding="ut
 
 # Release identity and data compatibility.
 version=re.search(r"versionName '([^']+)'",gradle).group(1)
-assert version.startswith(("0.6.0.","0.7.","0.8.")), version
+assert version.startswith(("0.6.0.","0.7.","0.8.")) or re.fullmatch(r"[1-9]\d*\.\d{2}", version), version
 assert "super(context, \"edhome-beta-preview.db\", null, 52)" in main
 assert "private static final int DB_VERSION = 52;" in backup
 

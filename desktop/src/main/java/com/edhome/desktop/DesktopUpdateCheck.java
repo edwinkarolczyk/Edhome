@@ -43,6 +43,15 @@ final class DesktopUpdateCheck {
         return Optional.empty();
     }
 
+    // Keep four components in the feed so installed 0.7.x clients still detect updates.
+    static String displayVersion(String technical) {
+        if (technical.matches("(?:0[.]99|[1-9][0-9]{0,5}[.](?:0|[1-9][0-9]?))[.]0[.]0")) {
+            int[] parts = java.util.Arrays.stream(technical.split("[.]")).mapToInt(Integer::parseInt).toArray();
+            return String.format(java.util.Locale.ROOT, "%d.%02d", parts[0], parts[1]);
+        }
+        return technical;
+    }
+
     private static int[] versionParts(String value) throws IOException {
         if (!value.matches("(?:0|[1-9][0-9]{0,5})(?:\\.(?:0|[1-9][0-9]{0,5})){3}"))
             throw new IOException("Nieprawidłowa wersja wydania.");

@@ -363,8 +363,8 @@ assert 'Pudełko można przypisać tylko do miejsca.' in desktop
 assert 'Rzecz możesz włożyć tylko do istniejącego pudełka.' in desktop
 desktop_version_line=next(line for line in desktop.splitlines()
     if 'DESKTOP_VERSION = "' in line)
-desktop_version=desktop_version_line.split('"')[1].split(".")
-assert desktop_version[:3]==["0","7","0"] and int(desktop_version[3]) >= 78
+desktop_version_parts=tuple(map(int,desktop_version_line.split('"')[1].split(".")))
+assert len(desktop_version_parts)==4 and desktop_version_parts >= (0,7,0,78)
 print("desktop storage validation + move history + rollback OK")
 
 assert 'Typ istniejącej rzeczy/pudełka jest stały ze względu na QR i NFC.' in desktop
@@ -388,7 +388,6 @@ for marker in (
 ):
     assert marker in desktop, "Missing Desktop storage batch-edit contract: " + marker
 
-assert 'DESKTOP_VERSION = "0.7.0.' in desktop
 print("desktop storage multi-select + batch move contract OK")
 
 # Desktop Projects v1: native tree + fast task creation on the shared Android model.
@@ -412,7 +411,6 @@ for marker in (
 
 assert 'row.add("project_id", com.google.gson.JsonNull.INSTANCE);' in desktop
 assert 'row.addProperty("project_id",projectId);' in desktop
-assert 'DESKTOP_VERSION = "0.7.0.' in desktop
 print("desktop projects tree + fast task editor contract OK")
 
 # Desktop Projects: multi-select and safe batch editing.
@@ -465,7 +463,6 @@ for marker in (
     'Ta zmiana utworzyłaby pętlę zależności.',
     'shouldCapitalizeDesktopField',
     'capitalizeLabel(task)',
-    'DESKTOP_VERSION = "0.7.0.'
 ):
     assert marker in desktop, "Missing Desktop project dependency/capitalization contract: " + marker
 print("desktop editable dependencies + capitalization contract OK")
@@ -478,7 +475,6 @@ for marker in (
     'Przesuń czynność wyżej',
     'Przesuń czynność niżej',
     'java.util.Collections.swap',
-    'DESKTOP_VERSION = "0.7.0.'
 ):
     assert marker in desktop, "Missing Desktop project task-order contract: " + marker
 print("desktop persistent project task order contract OK")

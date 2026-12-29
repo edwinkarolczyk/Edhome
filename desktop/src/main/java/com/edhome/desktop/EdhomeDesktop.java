@@ -69,7 +69,8 @@ import java.util.zip.ZipInputStream;
 public final class EdhomeDesktop extends JFrame {
     private static final int PORT = 45823;
     private static final int PAIR_PORT = 45824;
-    private static final String DESKTOP_VERSION = "0.7.0.158";
+    private static final String DESKTOP_VERSION = "0.99.0.0";
+    private static final String DESKTOP_DISPLAY_VERSION = DesktopUpdateCheck.displayVersion(DESKTOP_VERSION);
     private static final String ANDROID_COMPAT_VERSION = "0.8.0.44";
     private static final int HUB_FIREWALL_RULE_VERSION = 2;
     private static Color APP_BG = new Color(16, 20, 27);
@@ -279,7 +280,7 @@ public final class EdhomeDesktop extends JFrame {
     }
 
     private EdhomeDesktop(boolean launchInTray) {
-        super("EDHOME Desktop Beta " + DESKTOP_VERSION);
+        super("EDHOME Desktop Beta " + DESKTOP_DISPLAY_VERSION);
         DesktopDiagnosticLog.event("WINDOW_CREATED");
         sanitizedPhoneHost();
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
@@ -335,7 +336,7 @@ public final class EdhomeDesktop extends JFrame {
         JPanel bar = new JPanel(new BorderLayout(16, 0));
         bar.setBackground(APP_BG);
         bar.setBorder(new EmptyBorder(0, 0, 12, 0));
-        JLabel title = new JLabel("EDHOME  •  DESKTOP BETA  " + DESKTOP_VERSION);
+        JLabel title = new JLabel("EDHOME  •  DESKTOP BETA  " + DESKTOP_DISPLAY_VERSION);
         title.setForeground(APP_TEXT);
         title.setFont(title.getFont().deriveFont(Font.BOLD, 22f));
         connection.setForeground(APP_ACCENT);
@@ -401,7 +402,7 @@ public final class EdhomeDesktop extends JFrame {
             hubCommittedSnapshot=snapshot==null?null:snapshot.deepCopy();
             final String id=desktopId;
             final String secret=token;
-            hubServer=new DesktopHubServer(id,DESKTOP_VERSION,secret,
+            hubServer=new DesktopHubServer(id,DESKTOP_DISPLAY_VERSION,secret,
                 new DesktopHubServer.Host() {
                     @Override public String snapshot() throws Exception {
                         return onEdt(()->hubSnapshotJson());
@@ -7524,7 +7525,7 @@ public final class EdhomeDesktop extends JFrame {
         pairing.add(exchangeCard);
 
         JPanel updateCard=settingsCard("EDHOME Desktop");
-        updateCard.add(new JLabel("Zainstalowana wersja: "+DESKTOP_VERSION));
+        updateCard.add(new JLabel("Zainstalowana wersja: "+DESKTOP_DISPLAY_VERSION));
         JPanel installation=settingsActions();
         installation.add(updateDesktop);
         updateCard.add(installation);
@@ -8731,7 +8732,7 @@ public final class EdhomeDesktop extends JFrame {
 
     private void updateTrayTooltip() {
         if (trayIcon == null) return;
-        trayIcon.setToolTip("EDHOME Desktop " + DESKTOP_VERSION
+        trayIcon.setToolTip("EDHOME Desktop " + DESKTOP_DISPLAY_VERSION
             + (connected ? " • ONLINE" : " • OFFLINE"));
     }
 
@@ -9108,7 +9109,7 @@ public final class EdhomeDesktop extends JFrame {
                 if (isCancelled()) return;
                 int nextDelay = (int) TimeUnit.HOURS.toMillis(6);
                 try {
-                    String version=get().orElse("");
+                    String version=get().map(DesktopUpdateCheck::displayVersion).orElse("");
                     desktopUpdateNotice.setVisible(!version.isEmpty());
                     if (version.isEmpty()) {
                         setDesktopUpdateText("Masz aktualną wersję EDHOME Desktop Beta.");

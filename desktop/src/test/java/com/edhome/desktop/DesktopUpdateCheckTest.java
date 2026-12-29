@@ -22,4 +22,14 @@ final class DesktopUpdateCheckTest {
         assertThrows(IOException.class,
             () -> DesktopUpdateCheck.fromResponse("0.7.0.154", 404, "0.7.0.155"));
     }
+
+    @Test void shortReleaseUpgradesLegacyInstallationAndKeepsNumericOrdering() throws Exception {
+        assertEquals("0.99.0.0", DesktopUpdateCheck.fromResponse("0.7.0.158", 200, "0.99.0.0").orElseThrow());
+        assertTrue(DesktopUpdateCheck.fromResponse("0.99.0.0", 200, "0.7.0.158").isEmpty());
+        assertEquals("1.0.0.0", DesktopUpdateCheck.fromResponse("0.99.0.0", 200, "1.0.0.0").orElseThrow());
+        assertEquals("0.99", DesktopUpdateCheck.displayVersion("0.99.0.0"));
+        assertEquals("1.00", DesktopUpdateCheck.displayVersion("1.0.0.0"));
+        assertEquals("1.09", DesktopUpdateCheck.displayVersion("1.9.0.0"));
+        assertEquals("0.7.0.158", DesktopUpdateCheck.displayVersion("0.7.0.158"));
+    }
 }

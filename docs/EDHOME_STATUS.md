@@ -1,3 +1,9 @@
+## 2026-12-29 — Krótkie wersje (Android Beta 1.00 / 390, Desktop Beta 0.99)
+
+- Android przechodzi na numerację 1.00, 1.01, … z nadal rosnącym numerem kompilacji.
+- Windows pokazuje 0.99, lecz zachowuje czteroczęściowy numer dla instalatora i starszego mechanizmu aktualizacji. 0.99 oznacza, że zakres Desktopu nie jest jeszcze równy aplikacji Android, a nie liczbę brakujących funkcji.
+- Bez zmian w parowaniu, danych, protokole synchronizacji i kanale Stable.
+
 ## 2026-12-29 — Status synchronizacji w telefonie (Android Beta 0.8.1.196 / 389)
 
 - Zielony: potwierdzony dostępny PC. Żółty: faktyczny transfer albo oczekiwanie na połączenie lub decyzję. Czerwony: brak odpowiedzi lub błąd wymiany, opisane osobno.
