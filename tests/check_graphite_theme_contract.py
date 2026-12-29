@@ -34,6 +34,10 @@ assert all(x in cost for x in ('MoneyRules.format(total)','MoneyRules.format(pri
     'changeProjectCostQuantity(id,1000L)','action.setMinHeight(dp(48))',
     'setSingleChoiceItems(actions,selected','Pokaż notatkę','setTitle("Usunąć pozycję?")'))
 assert cost.index('setPositiveButton("Usuń"') < cost.index('ProjectStore.deleteCost(')
+# Szczegóły projektu używają klikalnego wskaźnika PC tak jak pozostałe ekrany.
+assert body.index("appTitleWithConnection();") < body.index("graphiteLine(body);")
+assert '"●  GRAFITOWY"' not in body and '"●  CZARNO-BIAŁY"' not in body
+assert "this::goHome" in body and "()->projectBack(project)" in body
 fonts=root/"shared/src/main/resources/fonts"
 assert all((fonts/(name+".ttf")).read_bytes()[:4]==b"\x00\x01\x00\x00" for name in ("inter_regular","inter_bold"))
 assert "SIL OPEN FONT LICENSE" in (fonts/"inter_OFL.txt").read_text(encoding="utf-8")

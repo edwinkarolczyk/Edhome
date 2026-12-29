@@ -6019,25 +6019,7 @@ public final class MainActivity extends Activity {
             ?(stats.tasks==0?"Brak czynności":"Wszystkie czynności wykonane"):
             countRemaining==1?"1 czynność do zrobienia":countRemaining+" czynności do zrobienia";
 
-        LinearLayout brand=graphiteRow(body,56);
-        TextView logo=graphiteAction("⌂","Start EDHOME",false,this::goHome);
-        logo.setTextSize(25);
-        logo.setTextColor(accent);
-        logo.setBackground(skin.panel(this,skin.iconBacking,11));
-        brand.addView(logo,new LinearLayout.LayoutParams(dp(36),dp(36)));
-        LinearLayout wordmark=new LinearLayout(this);
-        wordmark.setOrientation(LinearLayout.VERTICAL);
-        wordmark.setPadding(dp(10),0,dp(8),0);
-        wordmark.addView(text("EDHOME",15,true));
-        TextView version=text((BetaUpdater.isBeta()?"BETA ":"STABLE ")+BuildConfig.VERSION_NAME,10,false);
-        version.setTextColor(subdued);
-        wordmark.addView(version);
-        brand.addView(wordmark,new LinearLayout.LayoutParams(0,-2,1f));
-        TextView style=text(skin.monochrome()?"●  CZARNO-BIAŁY":"●  GRAFITOWY",10,true);
-        style.setTextColor(accent);
-        style.setPadding(dp(10),dp(6),dp(10),dp(6));
-        style.setBackground(skin.panel(this,surface,12));
-        brand.addView(style,new LinearLayout.LayoutParams(-2,-2));
+        appTitleWithConnection();
         graphiteLine(body);
         LinearLayout back=graphiteRow(body,44);
         TextView breadcrumb=graphiteAction(project.parentId==null?"‹  Projekty":"‹  Projekt nadrzędny",
@@ -6045,7 +6027,12 @@ public final class MainActivity extends Activity {
         breadcrumb.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         breadcrumb.setTextColor(subdued);
         breadcrumb.setBackgroundColor(Color.TRANSPARENT);
-        back.addView(breadcrumb,new LinearLayout.LayoutParams(-1,-1));
+        back.addView(breadcrumb,new LinearLayout.LayoutParams(0,-1,1f));
+        TextView logo=graphiteAction("⌂","Start EDHOME",false,this::goHome);
+        logo.setTextSize(25);
+        logo.setTextColor(accent);
+        logo.setBackground(skin.panel(this,skin.iconBacking,11));
+        back.addView(logo,new LinearLayout.LayoutParams(dp(36),dp(36)));
 
         LinearLayout heading=graphiteRow(body,-2);
         heading.addView(text(project.name,33,true),new LinearLayout.LayoutParams(0,-2,1f));

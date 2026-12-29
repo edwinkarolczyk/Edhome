@@ -42,4 +42,10 @@ assert "equalsIgnoreCase(suppliedSha)" in sync
 merge=pc.split("private String hubApplyPatch(",1)[1].split("static JsonObject applyHubRecordPatch(",1)[0]
 assert merge.index("saveCache(working);") < merge.index("snapshot=working;")
 assert "HUB_PATCH_REPLAY_ACK" in merge
+connection=sync.split("static String connectionState(",1)[1].split(
+    "static String connectionAdvice(",1)[0]
+assert connection.index('return "KONFLIKT"') < connection.index('return "POŁĄCZONO"')
+assert connection.index('return "NIESPAROWANO"') < connection.index('return "POŁĄCZONO"')
+assert connection.index('return "POŁĄCZONO"') < connection.index('SYNCING.get()')
+assert 'state.startsWith("ONLINE")' in connection and 'age<=3L*POLL_SECONDS*1000L' in connection
 print("EDHOME LAN: serwis telefonu, heartbeat konfliktu, odtwarzanie Huba OK")

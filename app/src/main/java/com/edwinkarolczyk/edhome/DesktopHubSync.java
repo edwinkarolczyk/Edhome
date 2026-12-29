@@ -195,7 +195,6 @@ final class DesktopHubSync {
         if(BackupSyncGate.isHeld(context) || !conflict(context).isEmpty())
             return "KONFLIKT";
         if(!paired(context))return "NIESPAROWANO";
-        if(SYNCING.get())return "ŁĄCZENIE";
         SharedPreferences prefs=prefs(context);
         String state=prefs.getString(PREF_LAST_STATE,"OFFLINE");
         long at=prefs.getLong(PREF_LAST_SYNC,0L);
@@ -203,7 +202,8 @@ final class DesktopHubSync {
         if(state.startsWith("ONLINE") && at>0L && age>=0L
                 && age<=3L*POLL_SECONDS*1000L)
             return "POŁĄCZONO";
-        if(state.startsWith("PAROWANIE"))return "ŁĄCZENIE";
+        // Rutynowe odświeżanie nie kasuje potwierdzonego, świeżego połączenia.
+        if(SYNCING.get() || state.startsWith("PAROWANIE"))return "ŁĄCZENIE";
         return "ROZŁĄCZONO";
     }
 

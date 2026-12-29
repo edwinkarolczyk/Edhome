@@ -1,3 +1,9 @@
+## 2026-12-29 — Status PC również w szczegółach projektu (Android Beta 0.8.1.195 / 388)
+
+- Projekty w motywie grafitowym i czarno-białym korzystają ze wspólnego nagłówka i klikalnego statusu PC. Nawigacja do startu i listy projektów zostaje.
+- Po potwierdzonej i świeżej synchronizacji rutynowe sprawdzanie nie udaje ponownego łączenia. Konflikty i rzeczywiste problemy nadal są widoczne.
+- Bez zmian w danych, protokole synchronizacji, SUPLA, Desktopie i Stable.
+
 ## 2026-12-29 — Odpowiedź LAN i autostart (Android Beta 0.8.1.194 / 387, Desktop Beta 0.7.0.156)
 
 - Hub Windows zwraca błąd HTTP zamiast zamykać gniazdo bez odpowiedzi; telefon opisuje przerwany etap i ponawia dotychczasowym mechanizmem.
