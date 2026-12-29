@@ -69,7 +69,7 @@ import java.util.zip.ZipInputStream;
 public final class EdhomeDesktop extends JFrame {
     private static final int PORT = 45823;
     private static final int PAIR_PORT = 45824;
-    private static final String DESKTOP_VERSION = "0.7.0.157";
+    private static final String DESKTOP_VERSION = "0.7.0.158";
     private static final String ANDROID_COMPAT_VERSION = "0.8.0.44";
     private static final int HUB_FIREWALL_RULE_VERSION = 2;
     private static Color APP_BG = new Color(16, 20, 27);
@@ -120,6 +120,9 @@ public final class EdhomeDesktop extends JFrame {
     private boolean connected;
     private boolean connecting;
     private long hubLastDataSyncAt;
+    private record HubExchange(long at, String detail) {}
+    private final java.util.ArrayDeque<HubExchange> hubExchanges = new java.util.ArrayDeque<>();
+    private int settingsLastTab;
     private String hubLastAndroidVersion = "";
     private String current = "Pulpit";
     private long desktopProjectId;
@@ -372,6 +375,7 @@ public final class EdhomeDesktop extends JFrame {
     private void markHubDataOnline(DesktopHubServer.ClientInfo client,
             String detail) {
         hubLastDataSyncAt=System.currentTimeMillis();
+        recordHubExchange(hubLastDataSyncAt,detail);
         if(client!=null && client.version!=null && !client.version.isBlank())
             hubLastAndroidVersion=client.version;
         connected=true;
@@ -421,6 +425,10 @@ public final class EdhomeDesktop extends JFrame {
                     @Override public boolean initialized() {
                         return PREFS.getBoolean("hubInitialized",false)
                             && snapshot!=null;
+                    }
+                    @Override public void snapshotSent() {
+                        SwingUtilities.invokeLater(()->recordHubExchange(
+                            System.currentTimeMillis(),"Wysłano stan do telefonu"));
                     }
                     @Override public void registered(DesktopHubServer.ClientInfo client) {
                         SwingUtilities.invokeLater(()->{
@@ -782,7 +790,8 @@ public final class EdhomeDesktop extends JFrame {
         PREFS.putBoolean("hubInitialized",true);
         savePcBackup(snapshot);
         markHubDataOnline(client,phoneWins
-            ?"rozwiązano konflikt • Telefon":"zmiany zsynchronizowane");
+            ?"Rozwiązano konflikt • Telefon":"Pobrano z telefonu • zmienione rekordy: "
+                +patch.getAsJsonArray("operations").size());
         DesktopDiagnosticLog.event(phoneWins
             ?"HUB_CONFLICT_PHONE_WON":"HUB_PATCH_APPLIED",
             "device="+(client==null?"":client.deviceId)
@@ -7358,17 +7367,14 @@ public final class EdhomeDesktop extends JFrame {
     }
 
     private JComponent settings() {
-        // Ustawienia mają być operacyjne, nie serwisowym pulpitem.
-        // Połączenie, diagnostyka i komplet logów są jedynymi akcjami
-        // potrzebnymi użytkownikowi na co dzień.
         PREFS.putBoolean("autoConnect", true);
         PREFS.putBoolean("autoWrite", true);
-
-        JPanel page = page("Ustawienia • telefon i diagnostyka");
-
-        JPanel content = new JPanel();
-        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBackground(APP_BG);
+        JPanel page=page("Ustawienia");
+        JPanel general=settingsColumn();
+        JPanel look=settingsColumn();
+        JPanel updates=settingsColumn();
+        JPanel diagnostics=settingsColumn();
+        JPanel pairing=settingsColumn();
 
         JPanel appearance=new RoundedPanel(APP_SURFACE,16);
         appearance.setLayout(new FlowLayout(FlowLayout.LEFT,12,8));
@@ -7393,50 +7399,24 @@ public final class EdhomeDesktop extends JFrame {
             effect.setText(wanted.equals(activeTheme)?"Wybrany motyw jest włączony":
                 "Zmiana po ponownym uruchomieniu EDHOME");
         });
-        content.add(appearance);
-        content.add(Box.createVerticalStrut(12));
+        look.add(appearance);
 
-        JPanel statusCard = new RoundedPanel(APP_SURFACE, 20);
-        statusCard.setLayout(new BoxLayout(statusCard, BoxLayout.Y_AXIS));
-        statusCard.setBorder(new EmptyBorder(16, 18, 16, 18));
-        JLabel title = new JLabel("Połączenie EDHOME");
-        title.setForeground(APP_TEXT);
-        title.setFont(title.getFont().deriveFont(Font.BOLD, 18f));
-        statusCard.add(title);
-        statusCard.add(Box.createVerticalStrut(6));
-
-        DesktopHubServer.ClientInfo phone =
-            hubServer == null ? null : hubServer.newestClient();
-        boolean apiOnline = hubServer != null && hubServer.isRunning();
-        boolean firewallReady = !System.getProperty("os.name","")
-            .toLowerCase(Locale.ROOT).contains("win")
-            || PREFS.getInt("hubFirewallRuleVersion",0)
-                >=HUB_FIREWALL_RULE_VERSION;
-        String stateText = !apiOnline
-            ? "● API NIE DZIAŁA"
-            : firewallReady
-                ? "● API DZIAŁA • " + String.join(", ", localLanAddresses())
-                    + ":" + DesktopHubServer.PORT
-                : "● API DZIAŁA LOKALNIE • zapora Windows niepotwierdzona";
-        JLabel pairState = new JLabel(stateText);
-        pairState.setForeground(!apiOnline ? new Color(230,95,95)
-            : firewallReady ? APP_ACCENT : new Color(226,168,70));
-        statusCard.add(pairState);
-        if(phone!=null) {
-            JLabel phoneState=new JLabel("Telefon: "
-                +(phone.userName.isBlank()?"użytkownik":phone.userName)
-                +" • Android "+(phone.version.isBlank()?"?":phone.version)
-                +" • "+phone.address);
-            phoneState.setForeground(APP_MUTED);
-            statusCard.add(Box.createVerticalStrut(4));
-            statusCard.add(phoneState);
-        }
-        JLabel phoneConnectivity=new JLabel(hubConnectionSummary());
-        phoneConnectivity.setForeground(APP_MUTED);
-        statusCard.add(Box.createVerticalStrut(4));
-        statusCard.add(phoneConnectivity);
-        content.add(statusCard);
-        content.add(Box.createVerticalStrut(12));
+        JPanel statusCard=settingsCard("Połączenie z telefonem");
+        JLabel pairState=settingsValue(statusCard,"Hub na tym komputerze");
+        JLabel phoneState=settingsValue(statusCard,"Kontakt z telefonem");
+        JLabel lastExchange=settingsValue(statusCard,"Ostatnia wymiana danych");
+        JPanel backgroundCard=settingsCard("Działanie w tle");
+        if(isWindowsDesktop())backgroundCard.add(windowsHubBackgroundSettings());
+        else backgroundCard.add(new JLabel("Autostart Huba jest dostępny na Windows."));
+        JPanel exchangeCard=settingsCard("Ostatnia wymiana");
+        JLabel exchangeResult=new JLabel("Brak wymiany w tej sesji");
+        exchangeResult.setForeground(APP_MUTED);
+        JPanel exchangeRow=settingsActions();
+        exchangeRow.add(exchangeResult);
+        JButton history=actionButton("Historia");
+        history.addActionListener(event->showHubExchangeHistory());
+        exchangeRow.add(history);
+        exchangeCard.add(exchangeRow);
 
         JPanel timerCard = new RoundedPanel(APP_SURFACE, 20);
         timerCard.setLayout(new BoxLayout(timerCard, BoxLayout.Y_AXIS));
@@ -7453,7 +7433,11 @@ public final class EdhomeDesktop extends JFrame {
         Integer[] reminderIntervals = {15, 30, 45, 60, 90, 120};
         JComboBox<Integer> reminderInterval = new JComboBox<>(reminderIntervals);
         reminderInterval.setSelectedItem(projectWorkReminderIntervalMinutes());
-        timerCard.add(reminderInterval);
+        JPanel timerOptions=settingsActions();
+        reminderInterval.setPreferredSize(new Dimension(95,32));
+        timerOptions.add(reminderInterval);
+        timerOptions.add(new JLabel("min"));
+        timerCard.add(timerOptions);
         timerCard.add(Box.createVerticalStrut(8));
         JButton saveReminderInterval = actionButton("Zapisz odstęp przypomnień");
         saveReminderInterval.addActionListener(event -> {
@@ -7478,8 +7462,7 @@ public final class EdhomeDesktop extends JFrame {
             JOptionPane.showMessageDialog(this, "Zapisano przypomnienie co " + minutes + " min.");
         });
         timerCard.add(saveReminderInterval);
-        content.add(timerCard);
-        content.add(Box.createVerticalStrut(12));
+        general.add(timerCard);
 
         if (isWindowsDesktop()) {
             JPanel updateSettings = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
@@ -7499,31 +7482,64 @@ public final class EdhomeDesktop extends JFrame {
             desktopUpdateStatus.setForeground(APP_MUTED);
             updateSettings.add(autoCheck);
             updateSettings.add(checkNow);
-            content.add(windowsHubBackgroundSettings());
-            content.add(Box.createVerticalStrut(8));
-            content.add(updateSettings);
-            content.add(desktopUpdateStatus);
-            content.add(Box.createVerticalStrut(12));
+            updates.add(updateSettings);
+            updates.add(desktopUpdateStatus);
         }
 
-        JPanel actions = new JPanel(new GridLayout(7, 1, 0, 8));
-        actions.setBackground(APP_BG);
+        JPanel actions=settingsActions();
         JButton qrPair = actionButton("Połącz telefon przez QR");
-        JButton repairHub = actionButton("Napraw połączenie telefonu / zaporę Windows");
+        JButton repairHub = actionButton("Napraw połączenie");
+        repairHub.setToolTipText("Napraw połączenie telefonu / zaporę Windows");
         JButton updateDesktop = actionButton("Aktualizuj EDHOME Desktop — 1 klik");
         JButton allLogs = actionButton("Pobierz pełne logi Desktop i Android (TXT)");
         JButton copyDesktopLogs = actionButton("Pobierz logi Desktop (TXT)");
         JButton openBackups = actionButton("Otwórz backup EDHOME na PC");
         JButton sendSuggestion = actionButton("💡 Wyślij sugestię / zgłoś błąd");
+        qrPair.setBackground(APP_ACCENT);
+        qrPair.setForeground(PREFS.get(DESKTOP_THEME_PREF,"default").equals("monochrome")
+            ? Color.BLACK : new Color(18,39,33));
+        JButton details=actionButton("Szczegóły połączenia");
+        details.addActionListener(event->showHubConnectionDetails());
         actions.add(qrPair);
-        actions.add(repairHub);
-        actions.add(updateDesktop);
-        actions.add(allLogs);
-        actions.add(copyDesktopLogs);
-        actions.add(openBackups);
-        actions.add(sendSuggestion);
-        content.add(actions);
-        content.add(Box.createVerticalStrut(12));
+        actions.add(details);
+        statusCard.add(actions);
+        JPanel repairActions=settingsActions();
+        repairActions.add(repairHub);
+        statusCard.add(repairActions);
+
+        JPanel cards=new JPanel(new GridBagLayout());
+        cards.setOpaque(false);
+        cards.setAlignmentX(Component.LEFT_ALIGNMENT);
+        GridBagConstraints left=new GridBagConstraints();
+        left.gridx=0; left.gridy=0; left.weightx=.63;
+        left.fill=GridBagConstraints.BOTH;
+        left.insets=new Insets(0,0,0,12);
+        cards.add(statusCard,left);
+        GridBagConstraints right=new GridBagConstraints();
+        right.gridx=1; right.gridy=0; right.weightx=.37;
+        right.fill=GridBagConstraints.BOTH;
+        cards.add(backgroundCard,right);
+        pairing.add(cards);
+        pairing.add(Box.createVerticalStrut(12));
+        pairing.add(exchangeCard);
+
+        JPanel updateCard=settingsCard("EDHOME Desktop");
+        updateCard.add(new JLabel("Zainstalowana wersja: "+DESKTOP_VERSION));
+        JPanel installation=settingsActions();
+        installation.add(updateDesktop);
+        updateCard.add(installation);
+        updates.add(updateCard);
+
+        JPanel diagnosticCard=settingsCard("Logi i kopie zapasowe");
+        JPanel diagnosticActions=settingsActions();
+        diagnosticActions.add(allLogs);
+        diagnosticActions.add(copyDesktopLogs);
+        diagnosticCard.add(diagnosticActions);
+        JPanel otherDiagnostics=settingsActions();
+        otherDiagnostics.add(openBackups);
+        otherDiagnostics.add(sendSuggestion);
+        diagnosticCard.add(otherDiagnostics);
+        diagnostics.add(diagnosticCard);
 
         JLabel help = new JLabel(
             "<html><b>Połączenie:</b> Desktop jest lokalnym Hubem/API. "
@@ -7537,7 +7553,15 @@ public final class EdhomeDesktop extends JFrame {
           + "<b>Backup PC:</b> EDHOME zapisuje bieżącą kopię automatycznie "
           + "w folderze EDHOME\\Backup.</html>");
         help.setForeground(APP_MUTED);
-        content.add(help);
+        JButton explanation=actionButton("Informacje o połączeniu i kopiach");
+        explanation.addActionListener(event->{
+            help.setPreferredSize(new Dimension(540,180));
+            JOptionPane.showMessageDialog(this,help,"EDHOME • informacje",
+                JOptionPane.INFORMATION_MESSAGE);
+        });
+        JPanel explainActions=settingsActions();
+        explainActions.add(explanation);
+        diagnosticCard.add(explainActions);
 
         qrPair.addActionListener(e -> showQrPairing(pairState, qrPair));
         repairHub.addActionListener(e -> {
@@ -7574,8 +7598,161 @@ public final class EdhomeDesktop extends JFrame {
         openBackups.addActionListener(e -> openPcBackupFolder());
         sendSuggestion.addActionListener(e -> showDesktopSuggestionDialog());
 
-        page.add(content, BorderLayout.NORTH);
+        JTabbedPane tabs=new JTabbedPane();
+        tabs.setBackground(APP_BG);
+        tabs.setForeground(APP_MUTED);
+        tabs.setUI(new javax.swing.plaf.basic.BasicTabbedPaneUI() {
+            @Override protected void installDefaults() {
+                super.installDefaults();
+                tabInsets=new Insets(9,15,9,15);
+                contentBorderInsets=new Insets(1,0,0,0);
+            }
+            @Override protected void paintTabBackground(Graphics g,int placement,int index,
+                    int x,int y,int width,int height,boolean selected) {
+                g.setColor(selected?APP_SURFACE_2:APP_BG);
+                g.fillRoundRect(x,y+1,width,height-1,12,12);
+            }
+            @Override protected void paintTabBorder(Graphics g,int placement,int index,
+                    int x,int y,int width,int height,boolean selected) {
+                if(selected) {
+                    g.setColor(APP_ACCENT);
+                    g.fillRect(x+8,y+height-2,Math.max(1,width-16),2);
+                }
+            }
+            @Override protected void paintContentBorder(Graphics g,int placement,int index) {
+                // Bez systemowej białej ramki w ciemnych motywach; obrys kart pozostaje osobny.
+            }
+        });
+        tabs.addTab("Połączenie",settingsTab(pairing));
+        tabs.addTab("Ogólne",settingsTab(general));
+        tabs.addTab("Wygląd",settingsTab(look));
+        tabs.addTab("Aktualizacje",settingsTab(updates));
+        tabs.addTab("Diagnostyka",settingsTab(diagnostics));
+        tabs.setSelectedIndex(Math.max(0,Math.min(settingsLastTab,tabs.getTabCount()-1)));
+        Runnable tabColors=()->{
+            for(int i=0;i<tabs.getTabCount();i++)
+                tabs.setForegroundAt(i,i==tabs.getSelectedIndex()?APP_ACCENT:APP_MUTED);
+        };
+        tabColors.run();
+        tabs.addChangeListener(event->{
+            settingsLastTab=tabs.getSelectedIndex();
+            tabColors.run();
+        });
+        Runnable refresh=()->{
+            boolean up=hubServer!=null && hubServer.isRunning();
+            boolean rulesReady=!isWindowsDesktop() || PREFS.getInt("hubFirewallRuleVersion",0)
+                >=HUB_FIREWALL_RULE_VERSION;
+            DesktopHubServer.ClientInfo phone=up?hubServer.newestClient():null;
+            long age=phone==null?-1L:System.currentTimeMillis()-phone.seenAt;
+            boolean reachable=up && age>=0 && age<=180000L;
+            Color warn=new Color(244,191,100);
+            pairState.setText(up?(rulesReady?"● Działa":"● Działa lokalnie"):"● Nie działa");
+            pairState.setForeground(up?(rulesReady?APP_ACCENT:warn):new Color(230,95,95));
+            phoneState.setText(reachable?"● Połączony":"● Brak świeżego kontaktu");
+            phoneState.setForeground(reachable?APP_ACCENT:APP_MUTED);
+            HubExchange last=hubExchanges.peekFirst();
+            lastExchange.setText(last==null?"Niepotwierdzona":hubExchangeTime(last.at()));
+            exchangeResult.setText(last==null?"Brak wymiany w tej sesji":last.detail());
+            history.setEnabled(last!=null);
+        };
+        javax.swing.Timer refreshTimer=new javax.swing.Timer(1000,event->refresh.run());
+        pairing.addHierarchyListener(event->{
+            if((event.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED)==0)return;
+            if(pairing.isShowing()) { refresh.run(); refreshTimer.start(); }
+            else refreshTimer.stop();
+        });
+        refresh.run();
+        page.add(tabs,BorderLayout.CENTER);
         return page;
+    }
+
+    private static JPanel settingsColumn() {
+        JPanel panel=new JPanel();
+        panel.setLayout(new BoxLayout(panel,BoxLayout.Y_AXIS));
+        panel.setBackground(APP_BG);
+        panel.setBorder(new EmptyBorder(10,4,10,4));
+        return panel;
+    }
+
+    private static JPanel settingsCard(String name) {
+        JPanel card=new RoundedPanel(APP_SURFACE,18);
+        card.setLayout(new BoxLayout(card,BoxLayout.Y_AXIS));
+        card.setBorder(new EmptyBorder(18,19,17,19));
+        card.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel header=new JLabel(name);
+        header.setForeground(APP_TEXT);
+        header.setFont(header.getFont().deriveFont(Font.BOLD,18f));
+        card.add(header);
+        card.add(Box.createVerticalStrut(12));
+        return card;
+    }
+
+    private static JPanel settingsActions() {
+        JPanel row=new JPanel(new FlowLayout(FlowLayout.LEFT,6,6));
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        row.setOpaque(false);
+        return row;
+    }
+
+    private static JLabel settingsValue(JPanel card,String caption) {
+        JPanel row=new JPanel(new BorderLayout(8,0));
+        row.setOpaque(false);
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        row.setBorder(new EmptyBorder(7,0,7,0));
+        JLabel label=new JLabel(caption);
+        label.setForeground(APP_TEXT);
+        JLabel value=new JLabel("—",SwingConstants.RIGHT);
+        value.setForeground(APP_MUTED);
+        row.add(label,BorderLayout.WEST);
+        row.add(value,BorderLayout.EAST);
+        card.add(row);
+        return value;
+    }
+
+    private static JScrollPane settingsTab(JComponent body) {
+        JPanel top=new JPanel(new BorderLayout());
+        top.setBackground(APP_BG);
+        top.add(body,BorderLayout.NORTH);
+        JScrollPane scroll=new JScrollPane(top);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getViewport().setBackground(APP_BG);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        return scroll;
+    }
+
+    private void showHubConnectionDetails() {
+        DesktopHubServer.ClientInfo phone=hubServer==null?null:hubServer.newestClient();
+        String details="Adres PC: "+String.join(", ",localLanAddresses())
+            +"\nTCP "+DesktopHubServer.PORT+" / UDP "+DesktopHubServer.DISCOVERY_PORT
+            +"\nTelefon: "+(phone==null?"brak":phone.address+" • Android "+phone.version)
+            +"\nZapora Windows: "+(!isWindowsDesktop()
+                ?"nie dotyczy":PREFS.getInt("hubFirewallRuleVersion",0)>=HUB_FIREWALL_RULE_VERSION
+                    ?"reguły potwierdzone":"reguły niepotwierdzone")
+            +"\n"+hubConnectionSummary();
+        JOptionPane.showMessageDialog(this,details,"Szczegóły połączenia",
+            JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private void recordHubExchange(long when,String detail) {
+        hubExchanges.addFirst(new HubExchange(when,detail));
+        if(hubExchanges.size()>12)hubExchanges.removeLast();
+    }
+
+    private static String hubExchangeTime(long at) {
+        return DateTimeFormatter.ofPattern("dd.MM, HH:mm:ss")
+            .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(at));
+    }
+
+    private void showHubExchangeHistory() {
+        JTextArea rows=new JTextArea(9,44);
+        rows.setEditable(false);
+        StringBuilder text=new StringBuilder("Ostatnie wymiany od uruchomienia EDHOME.\n\n");
+        for(HubExchange exchange:hubExchanges)
+            text.append(hubExchangeTime(exchange.at())).append("  ").append(exchange.detail()).append('\n');
+        rows.setText(text.toString());
+        rows.setCaretPosition(0);
+        JOptionPane.showMessageDialog(this,new JScrollPane(rows),"Historia wymiany danych",
+            JOptionPane.PLAIN_MESSAGE);
     }
 
     /** GitHub przyjmuje zgłoszenie po zatwierdzeniu w przeglądarce.
@@ -8819,7 +8996,8 @@ public final class EdhomeDesktop extends JFrame {
         run.setOpaque(false);
         run.setForeground(APP_TEXT);
         run.setEnabled(false);
-        JLabel note = new JLabel("Zamknięcie okna zostawia Hub przy zegarze. Uśpiony komputer nie synchronizuje.");
+        JLabel note = new JLabel("<html>Hub może zostać przy zegarze.<br>"
+            + "Uśpiony komputer nie synchronizuje.</html>");
         note.setForeground(APP_MUTED);
         panel.add(run, BorderLayout.NORTH);
         panel.add(note, BorderLayout.SOUTH);

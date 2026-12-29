@@ -12,7 +12,7 @@ end = src.index("private String desktopDiagnosticsText()", start)
 settings = src[start:end]
 
 for marker in (
-    'page("Ustawienia • telefon i diagnostyka")',
+    'page("Ustawienia")',
     'actionButton("Połącz telefon przez QR")',
     'actionButton("Aktualizuj EDHOME Desktop — 1 klik")',
     'actionButton("Pobierz pełne logi Desktop i Android (TXT)")',
@@ -23,6 +23,17 @@ for marker in (
     'DesktopHubServer.PORT',
 ):
     assert marker in settings, f"Missing compact Desktop setting: {marker}"
+
+for tab in ("Połączenie", "Ogólne", "Wygląd", "Aktualizacje", "Diagnostyka"):
+    assert f'tabs.addTab("{tab}",' in settings
+assert 'settingsLastTab=tabs.getSelectedIndex()' in settings
+assert "pairing.isShowing()" in settings and "refreshTimer.stop()" in settings
+assert '"Ostatnia wymiana danych"' in settings and '"Niepotwierdzona"' in settings
+assert "windowsHubBackgroundSettings()" in settings and "showHubConnectionDetails()" in settings
+assert 'updates.add(updateCard)' in settings and 'diagnostics.add(diagnosticCard)' in settings
+assert 'general.add(timerCard)' in settings and 'look.add(appearance)' in settings
+assert 'Ostatnie wymiany od uruchomienia EDHOME' in settings
+assert 'if(hubExchanges.size()>12)hubExchanges.removeLast();' in settings
 
 for obsolete in (
     "Adres telefonu:", "Kod parowania:", "Pobierz ręcznie przez Wi‑Fi",

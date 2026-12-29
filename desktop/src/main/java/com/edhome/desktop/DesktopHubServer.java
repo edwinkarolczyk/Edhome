@@ -48,6 +48,7 @@ final class DesktopHubServer implements AutoCloseable {
         long revision() throws Exception;
         boolean initialized();
         void registered(ClientInfo client);
+        default void snapshotSent() {}
     }
 
     static final class ClientInfo {
@@ -299,6 +300,7 @@ final class DesktopHubServer implements AutoCloseable {
         if("GET".equals(method)&&"/snapshot".equals(path)) {
             String snapshot=host.snapshot();
             reply(peer,200,snapshot,sha256(snapshot));
+            host.snapshotSent();
             return;
         }
         if("POST".equals(method)&&"/snapshot".equals(path)) {

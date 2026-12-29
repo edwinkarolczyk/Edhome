@@ -94,6 +94,37 @@ final class DesktopHubServerRuntimeTest {
     }
 
     @Test
+    void exchangeHistoryReceivesOnlyAuthenticatedSnapshotTransferNotHealthChecks() throws Exception {
+        var sent = new java.util.concurrent.CountDownLatch(1);
+        DesktopHubServer.Host host = new DesktopHubServer.Host() {
+            @Override public String snapshot(){return "{\"schema\":1}";}
+            @Override public String bootstrap(String incoming,DesktopHubServer.ClientInfo client){return incoming;}
+            @Override public String patch(String incoming,DesktopHubServer.ClientInfo client,boolean phoneWins){return incoming;}
+            @Override public String replace(String incoming,String sha,DesktopHubServer.ClientInfo client){return incoming;}
+            @Override public long revision(){return 7L;}
+            @Override public boolean initialized(){return true;}
+            @Override public void registered(DesktopHubServer.ClientInfo client){}
+            @Override public void snapshotSent(){sent.countDown();}
+        };
+        try(DesktopHubServer server=new DesktopHubServer(DESKTOP_ID,"0.7.0.158",TOKEN,host)) {
+            server.start();
+            for(String endpoint:new String[]{"status","state","snapshot"}) {
+                HttpURLConnection connection=(HttpURLConnection)new URL(
+                    "http://127.0.0.1:"+DesktopHubServer.PORT+"/"+endpoint).openConnection();
+                connection.setReadTimeout(2500);
+                connection.setConnectTimeout(2500);
+                connection.setRequestProperty("X-EDHOME-TOKEN",TOKEN);
+                try {
+                    assertEquals(200,connection.getResponseCode());
+                    assertFalse(read(connection).isBlank());
+                    if(!endpoint.equals("snapshot"))assertEquals(1L,sent.getCount());
+                } finally { connection.disconnect(); }
+            }
+            assertTrue(sent.await(1,java.util.concurrent.TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
     void conflictFromSwingQueueReachesPhoneWithoutReplacingData() throws Exception {
         var retained = new java.util.concurrent.atomic.AtomicReference<>("{\"desktop\":true}");
         DesktopHubServer.Host host = new DesktopHubServer.Host() {

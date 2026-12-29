@@ -37,7 +37,9 @@ Funkcja może mieć inną formę na PC i telefonie, jeżeli rezultat danych i re
 
 Pipeline wydania uruchamia `EDHOME-Desktop-Beta.exe --smoke-test` z gotowego app-image przed utworzeniem i publikacją instalatora, aby wykryć problemy z uruchomieniem JVM.
 
-## Aktualny stan Desktop — 0.7.0.157
+## Aktualny stan Desktop — 0.7.0.158
+
+Ustawienia mają pięć zakładek. Połączenie pokazuje osobno stan Huba, kontakt z telefonem i ostatnią rzeczywistą wymianę; Historia obejmuje do 12 transferów od uruchomienia. Logi i kopie są w Diagnostyce. Żadna funkcja poprzedniego widoku nie została usunięta.
 
 Windows Beta sprawdza aktualizacje w tle po uruchomieniu i co 6 godzin. Niczego automatycznie nie instaluje. W Ustawieniach można wyłączyć sprawdzanie lub użyć przycisku „Sprawdź teraz”.
 
