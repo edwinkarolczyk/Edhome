@@ -294,3 +294,20 @@ Sama obecność ekranu lub tabeli **nie oznacza zgodności**. Przykład: ekran �
 GitHub Actions buduje paczkę Windows z dołączonym runtime Java. Po rozpakowaniu uruchom `EDHOME-Desktop-Beta.exe`.
 
 Na telefonie wejdź w **Ustawienia → EDHOME Desktop • Wi-Fi**. Najprościej sparować urządzenia przez QR wyświetlany na PC. Po sparowaniu aplikacje synchronizują dane przez lokalną sieć Wi-Fi/LAN.
+
+## SUPLA: odczyt na Windows
+
+W module **SUPLA** wpisz główny adres HTTPS konta SUPLA oraz token z uprawnieniem
+`channels_r`, następnie kliknij **Pobierz odczyty**. Zakładka **Kanały SUPLA** pokazuje
+odczyty urządzeń. **Sterownia → Przypisz czujniki…** wiąże pomiary z obiegami i buforem,
+zaś **Zmień nazwy…** zmienia ich nazwy na schemacie. Odświeżanie co minutę działa tylko,
+gdy moduł jest otwarty. Szary oznacza brak świeżego odczytu. Nie ma wyliczania
+przepływu ani poleceń do urządzeń. Token nie jest zapisywany ani synchronizowany;
+po ponownym uruchomieniu programu trzeba podać go jeszcze raz.
+
+## Odpady: Klucze, rejon II
+
+**Odpady → Klucze 2027 · rejon II** otwiera skierowany do mieszkańców podgląd pełnego
+harmonogramu z datami wystawienia i odbioru. Dopiero zapis z dialogu dodaje wpisy.
+Popiół i zbiórki gabarytów, elektroodpadów, tekstyliów i opon zachowują zgodną z
+Androidem frakcję „Inne” i osobne, pełne nazwy w Czynnościach.

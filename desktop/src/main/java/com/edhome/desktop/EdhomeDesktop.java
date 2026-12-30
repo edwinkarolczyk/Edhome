@@ -137,6 +137,7 @@ public final class EdhomeDesktop extends JFrame {
     private javax.swing.Timer projectWorkReminderTimer;
     private static final String DESKTOP_AUTO_UPDATE_PREF = "desktopAutoCheckUpdates";
     private javax.swing.Timer desktopUpdateTimer;
+    private DesktopSuplaPanel desktopSupla;
     private SwingWorker<java.util.Optional<String>,Void> desktopUpdateCheck;
     private final JButton desktopUpdateNotice = new JButton();
     private JLabel desktopUpdateStatus;
@@ -1218,9 +1219,12 @@ public final class EdhomeDesktop extends JFrame {
         if ("Energia".equals(name)) return placeholderPage("Energia i ogrzewanie",
             "Podstawowy ekran desktopowy jest gotowy. Dane PV, CWU, bufora i ogrzewania "
             + "dołączymy do wspólnego modelu po stronie Androida, żeby PC nie tworzył osobnej bazy.");
-        if ("SUPLA".equals(name)) return placeholderPage("SUPLA",
-            "Miejsce na podgląd pralki, suszarki i automatyki domowej. "
-            + "W pierwszym desktop MVP integracja nie odpytuje jeszcze SUPLA.");
+        if ("SUPLA".equals(name)) {
+            JPanel panel = page("SUPLA");
+            if (desktopSupla == null) desktopSupla = new DesktopSuplaPanel(APP_BG, APP_SURFACE, APP_TEXT);
+            panel.add(desktopSupla, BorderLayout.CENTER);
+            return panel;
+        }
         if ("Miejsca".equals(name)) return frostSection(tablePage("Miejsca", "places",
             cols("Nazwa","name","Typ","kind","Nadrzędne","parent_id",
                  "Narażone na mróz","frost_risk")));
@@ -6455,6 +6459,9 @@ public final class EdhomeDesktop extends JFrame {
         JButton year = actionButton("🗓 Roczny kreator odpadów");
         year.addActionListener(e -> showWasteYearWizard());
         actions.add(year);
+        JButton klucze = actionButton("Klucze 2027 · rejon II");
+        klucze.addActionListener(e -> previewKluczeWaste2027());
+        actions.add(klucze);
         JLabel hint = new JLabel(
             "Styczeń → grudzień • kilka frakcji i kilka terminów w miesiącu");
         hint.setForeground(APP_MUTED);
@@ -6640,6 +6647,36 @@ public final class EdhomeDesktop extends JFrame {
             JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
         if (save != JOptionPane.YES_OPTION) return;
 
+        saveWasteSchedule(selectedYear, schedule);
+    }
+
+    private void previewKluczeWaste2027() {
+        java.util.List<WasteScheduleEntry> schedule = new ArrayList<>();
+        StringBuilder preview = new StringBuilder("Wystawienie → odbiór (do 6:00 wystawione przy drodze)\n\n");
+        DateTimeFormatter day = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+        for (var entry : KluczeWaste2027.schedule()) {
+            LocalDate putOut = entry.pickup().minusDays(1);
+            schedule.add(new WasteScheduleEntry(entry.fraction(), entry.label(), entry.pickup(), putOut, true));
+            preview.append(putOut.format(day)).append(" → ").append(entry.pickup().format(day))
+                .append(" · ").append(entry.label()).append('\n');
+        }
+        JTextArea text = new JTextArea(preview.toString(), 17, 54);
+        text.setEditable(false);
+        text.setCaretPosition(0);
+        JPanel panel = new JPanel(new BorderLayout(0, 8));
+        panel.add(new JLabel("Rejon II · " + schedule.size() + " wpisów · istniejące terminy zostaną pominięte."),
+            BorderLayout.NORTH);
+        panel.add(new JScrollPane(text), BorderLayout.CENTER);
+        JTextField source = new JTextField(KluczeWaste2027.SOURCE);
+        source.setEditable(false);
+        panel.add(source, BorderLayout.SOUTH);
+        Object[] options = {"Zapisz do Czynności i Kalendarza", "Anuluj"};
+        if (JOptionPane.showOptionDialog(this, panel, "Klucze 2027 · rejon II",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[1]) == 0)
+            saveWasteSchedule(2027, schedule);
+    }
+
+    private void saveWasteSchedule(int selectedYear, java.util.List<WasteScheduleEntry> schedule) {
         int added = 0, duplicates = 0;
         for (WasteScheduleEntry entry : schedule) {
             String due = entry.putOutDate.toString();
