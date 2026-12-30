@@ -37,9 +37,9 @@ Funkcja może mieć inną formę na PC i telefonie, jeżeli rezultat danych i re
 
 Pipeline wydania uruchamia `EDHOME-Desktop-Beta.exe --smoke-test` z gotowego app-image przed utworzeniem i publikacją instalatora, aby wykryć problemy z uruchomieniem JVM.
 
-## Aktualny stan Desktop — 0.99.0.0
+## Aktualny stan Desktop — 1.00.0.0
 
-W aplikacji: **0.99 Beta**. Pełny numer pozostaje w instalatorze i kanale aktualizacji, żeby starszy Desktop wykrywał nowe wydania.
+W aplikacji: **1.00 Beta**. Pełny numer pozostaje w instalatorze i kanale aktualizacji, żeby starszy Desktop wykrywał nowe wydania.
 
 Ustawienia mają pięć zakładek. Połączenie pokazuje osobno stan Huba, kontakt z telefonem i ostatnią rzeczywistą wymianę; Historia obejmuje do 12 transferów od uruchomienia. Logi i kopie są w Diagnostyce. Żadna funkcja poprzedniego widoku nie została usunięta.
 

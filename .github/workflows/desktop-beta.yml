@@ -1,8 +1,8 @@
 name: EDHOME Desktop Beta
 
 env:
-  DESKTOP_VERSION: "0.99.0.0"
-  DESKTOP_DISPLAY_VERSION: "0.99"
+  DESKTOP_VERSION: "1.00.0.0"
+  DESKTOP_DISPLAY_VERSION: "1.00"
 
 # Nie publikuj starszego instalatora po nowszym buildzie beta.
 concurrency:
@@ -140,5 +140,5 @@ jobs:
           $versionFile = "desktop/build/jpackage/EDHOME-Desktop-Beta/desktop-version.txt"
           gh release upload $tag $versionFile --repo $repo --clobber
           if ($LASTEXITCODE -ne 0) { throw "Nie opublikowano informacji o wersji." }
-          gh release edit $tag --repo $repo --title "EDHOME Desktop Beta $env:DESKTOP_DISPLAY_VERSION" --notes "Windows $env:DESKTOP_DISPLAY_VERSION — Nowa krótka numeracja. Ustawienia w pięciu zakładkach; status i historia wymiany w sesji. Bez zmian w danych i synchronizacji."
+          gh release edit $tag --repo $repo --title "EDHOME Desktop Beta $env:DESKTOP_DISPLAY_VERSION" --notes "Windows $env:DESKTOP_DISPLAY_VERSION — SUPLA: odczyt kanałów i Sterownia z edycją nazw. Odpady: harmonogram Klucze 2027, rejon II, z gabarytami. Bez automatycznego sterowania pompami."
           if ($LASTEXITCODE -ne 0) { throw "Nie zaktualizowano opisu wydania." }
