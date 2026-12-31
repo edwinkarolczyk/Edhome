@@ -6083,6 +6083,7 @@ public final class MainActivity extends Activity {
         nextLabel.setTextColor(subdued);
         nextLabel.setPadding(dp(10),0,0,0);
         statusRow.addView(nextLabel,new LinearLayout.LayoutParams(0,-2,1f));
+        addProjectSearch(id,true);
 
         LinearLayout progress=card();
         progress.setPadding(dp(14),dp(11),dp(14),dp(10));
@@ -6166,14 +6167,6 @@ public final class MainActivity extends Activity {
         if(selected==0) {
             LinearLayout nextHeading=graphiteRow(body,52);
             nextHeading.addView(text("Co dalej",21,true),new LinearLayout.LayoutParams(0,-2,1f));
-            long last=prefs.getLong("project_last_active_task_"+id,0L);
-            if(last>0L&&findProjectTask(id,last)!=null) {
-                TextView recent=graphiteAction("Ostatnia ›","Otwórz ostatnio aktywną czynność",
-                    false,()->openProjectTask(last));
-                recent.setBackgroundColor(Color.TRANSPARENT);
-                recent.setTextColor(subdued);
-                nextHeading.addView(recent,new LinearLayout.LayoutParams(-2,dp(44)));
-            }
             renderProjectTasks(project);
         } else if(selected==1) {
             title("Podprojekty");
@@ -6339,15 +6332,21 @@ public final class MainActivity extends Activity {
 
     /** Wyszukiwanie na żywo ograniczone do projektu i jego podprojektów. */
     private void addProjectSearch(long projectId) {
+        addProjectSearch(projectId,false);
+    }
+
+    private void addProjectSearch(long projectId,boolean keepHeader) {
+        LinearLayout content=body;
         EditText query=newTextInput();
         query.setSingleLine(true);
         query.setHint("Szukaj w projekcie: czynności, zakupy, materiały…");
+        if(keepHeader)query.setHint("Szukaj czynności, zakupów, materiałów…");
         query.setCompoundDrawablePadding(dp(8));
         LinearLayout searchCard=card();
         searchCard.addView(query);
         LinearLayout results=new LinearLayout(this);
         results.setOrientation(LinearLayout.VERTICAL);
-        searchCard.addView(results);
+        if(!keepHeader)searchCard.addView(results);
         String lastKey="project_last_active_task_"+projectId;
         long lastTask=prefs.getLong(lastKey,0L);
         if(lastTask>0) {
@@ -6356,20 +6355,34 @@ public final class MainActivity extends Activity {
                 TextView recent=text("Ostatnio aktywna czynność: "+active.title+"  →",14,true);
                 recent.setTextColor(accent);
                 recent.setPadding(dp(4),dp(10),dp(4),dp(10));
+                if(keepHeader) {
+                    recent.setMinHeight(dp(44));
+                    recent.setGravity(Gravity.CENTER_VERTICAL);
+                    recent.setFocusable(true);
+                }
                 recent.setOnClickListener(v->openProjectTask(lastTask));
                 searchCard.addView(recent);
             }
         }
+        if(keepHeader)searchCard.addView(results);
+        java.util.IdentityHashMap<View,Integer> hidden=new java.util.IdentityHashMap<>();
         query.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence value,int start,int count,int after) {}
             public void onTextChanged(CharSequence value,int start,int before,int count) {
                 String searchValue=value.toString();
                 renderProjectSearchResults(projectId,searchValue,results);
-                for(int i=0;i<body.getChildCount();i++) {
-                    android.view.View child=body.getChildAt(i);
-                    if(child!=searchCard)
-                        child.setVisibility(searchValue.trim().isEmpty()
-                            ?android.view.View.VISIBLE:android.view.View.GONE);
+                if(searchValue.trim().isEmpty()) {
+                    hidden.forEach(View::setVisibility);
+                    hidden.clear();
+                    return;
+                }
+                int first=keepHeader?content.indexOfChild(searchCard)+1:0;
+                for(int i=first;i<content.getChildCount();i++) {
+                    View child=content.getChildAt(i);
+                    if(child!=searchCard) {
+                        hidden.putIfAbsent(child,child.getVisibility());
+                        child.setVisibility(View.GONE);
+                    }
                 }
             }
             public void afterTextChanged(android.text.Editable value) {}

@@ -8,6 +8,15 @@ search = main.split("private void addProjectSearch", 1)[1].split("private Projec
 results = main.split("private void renderProjectSearchResults", 1)[1].split("/** Raport jest generowany", 1)[0]
 
 assert "addProjectSearch(project.id);" in detail
+graphite = main.split("private void renderGraphiteProject(", 1)[1]
+graphite = graphite.split("private void bindGraphiteProjectNumbers", 1)[0]
+assert graphite.index("statusRow.addView(nextLabel") < graphite.index("addProjectSearch(id,true);")
+assert graphite.index("addProjectSearch(id,true);") < graphite.index("LinearLayout progress=card();")
+assert graphite.index("addProjectSearch(id,true);") < graphite.index("if(selected==0)")
+assert 'graphiteAction("Ostatnia ›"' not in graphite
+assert "content.indexOfChild(searchCard)+1" in search
+assert "hidden.putIfAbsent(child,child.getVisibility())" in search
+assert "hidden.forEach(View::setVisibility)" in search
 assert 'setHint("Szukaj w projekcie:' in search
 assert search.index("searchCard.addView(query)") < search.index("searchCard.addView(recent)")
 assert "child.setVisibility" in search
