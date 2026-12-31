@@ -1,3 +1,8 @@
+## 2026-12-31 — Własny dźwięk zwykłych przypomnień (Android Beta 1.05 / 395)
+
+- Ustawienia → Powiadomienia → Testy i dźwięki → Zwykłe powiadomienia: wybierz krótki plik audio do 30 sekund i 6 MB, sprawdź go na powiadomieniu testowym albo wróć do dźwięku systemowego.
+- Alarmy o wybranej godzinie zachowują niezależny plik i ustawienia. Wersja przy ikonie aktualizuje się do „EDHOME 1.05”. Windows i Stable bez zmian.
+
 ## 2026-12-31 — Numer wersji pod ikoną (Android Beta 1.04 / 394)
 
 - Na ekranie głównym Androida pod ikoną Bety widnieje krótka nazwa „EDHOME 1.04”. Podpis automatycznie korzysta z numeru bieżącej wersji.
