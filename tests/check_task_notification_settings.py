@@ -17,13 +17,13 @@ assert 'settingsYesNo(notifications,"Grupuj przypomnienia dzienne",\n           
 assert 'count > 1 && prefs(context).getBoolean(GROUP_DAILY, true)' in prefs
 assert 'boolean grouped = TaskNotificationPreferences.groupDaily(context, dailyTasks.size());' in receiver
 assert 'planning.needsAssignee, grouped);' in receiver
-assert 'silent ? SILENT_CHANNEL : CHANNEL_ID' in receiver
+assert 'silent ? SILENT_CHANNEL : NotificationTone.audibleChannel(context)' in receiver
 assert 'Notification.GROUP_ALERT_SUMMARY' in receiver
 test = receiver.split('static boolean postNotificationTest',1)[1].split('private static void notifyDailyTask',1)[0]
 assert 'LegacyCompat.notificationsEnabled(manager)' in test
-assert 'LegacyCompat.channelEnabled(manager, CHANNEL_ID)' in test
+assert 'LegacyCompat.channelEnabled(manager, NotificationTone.audibleChannel(context))' in test
 assert 'TaskNotificationPreferences.groupDaily(context, count)' in test
-assert 'audible ? CHANNEL_ID : SILENT_CHANNEL' in test
+assert 'audible ? NotificationTone.audibleChannel(context) : SILENT_CHANNEL' in test
 assert 'manager.notify(TEST_TAG, id, builder.build())' in test
 assert 'applyReminderGroup(builder, grouped, TEST_GROUP, summary)' in test
 for forbidden in ['schedule(', 'completeAction(', 'snoozeAction(', 'getWritableDatabase', 'pendingRings']:
@@ -49,4 +49,17 @@ assert 'if (!ringingTasks.isEmpty()) {\n            DiagnosticLog.event("TASK_AL
 assert service.index('if (activeTestDue != 0L) {', service.index('long taskId = intent')) < service.index('boolean first = ringingTasks.join')
 assert 'handler.postDelayed(testTimeout, TimedAlarmTest.RING_MS)' in service
 assert all(term not in timed for term in ('getDatabasePath', 'getSharedPreferences', 'snoozeAction', 'stopTaskReminder'))
+tone = (src / "NotificationTone.java").read_text()
+assert 'Wybierz plik dźwięku powiadomień' in main
+assert 'NotificationTone.select(context,sound)' in main
+assert 'NotificationTone.useSystem(this)' in main
+assert 'private static final String CUSTOM_CHANNEL = "edhome-task-custom-tone-v1"' in tone
+assert 'FileProvider.getUriForFile(context, context.getPackageName()' in tone
+assert 'base.getImportance() == NotificationManager.IMPORTANCE_NONE' in tone
+assert 'manager.getNotificationChannel(CUSTOM_CHANNEL) == null' in tone
+assert 'validate(temporary)' in tone and tone.index('validate(temporary)') < tone.index('temporary.renameTo(destination)')
+assert 'NotificationTone' not in service and 'NotificationTone' not in timed
+paths = (root / "app/src/main/res/xml/storage_file_paths.xml").read_text()
+assert 'name="notification_tone" path="notification-tone/"' in paths
+assert 'ordinary_reminder_custom_audio' not in (src / "DataBackup.java").read_text()
 print("Task notification settings, source selection, grouped delivery and isolated tests: PASS")

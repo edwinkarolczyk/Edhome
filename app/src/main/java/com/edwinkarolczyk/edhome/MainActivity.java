@@ -24643,6 +24643,7 @@ public final class MainActivity extends Activity {
         touchFeedback(box);
     }
 
+    private static final int ORDINARY_NOTIFICATION_SOUND_FILE = 9342;
     private static final int TASK_ALARM_SOUND_FILE = 9338;
     private static final int TASK_NOTIFICATION_TEST_PERMISSION = 9339;
     private android.media.MediaPlayer taskAlarmPreview;
@@ -24675,7 +24676,7 @@ public final class MainActivity extends Activity {
                 getSystemService(Context.NOTIFICATION_SERVICE));
             settingsIntent=new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                 .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())
-                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,ReminderReceiver.CHANNEL_ID);
+                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,NotificationTone.audibleChannel(this));
         } else {
             settingsIntent=new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:"+getPackageName()));
@@ -25600,6 +25601,23 @@ public final class MainActivity extends Activity {
             }
             if(Build.VERSION.SDK_INT>=26)
                 smallButton(notifications,"Dźwięk zwykłych powiadomień",this::openTaskNotificationChannel);
+            if(BetaUpdater.isBeta()) {
+                LinearLayout tone=settingsPanel("Zwykłe powiadomienia",
+                    "Własny plik dla przypomnień czynności, niezależnie od alarmu o godzinie.");
+                boolean selectedTone=NotificationTone.selected(this);
+                tone.addView(text(selectedTone?"Własny dźwięk":"Dźwięk ustawiony w Androidzie",14,true));
+                smallButton(tone,"Wybierz plik dźwięku powiadomień",()->{
+                    Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    try { startActivityForResult(picker,ORDINARY_NOTIFICATION_SOUND_FILE); }
+                    catch(Exception error) { alert("Nie udało się otworzyć wyboru pliku audio."); }
+                });
+                if(selectedTone) smallButton(tone,"Użyj dźwięku systemowego",()->{
+                    NotificationTone.useSystem(this);
+                    render();
+                });
+            }
             if(BetaUpdater.isBeta()) {
                 LinearLayout alarm=settingsPanel("Alarm o wybranej godzinie",
                     "Ten dźwięk jest niezależny od zwykłych powiadomień Androida.");
@@ -27084,6 +27102,31 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if(request==ORDINARY_NOTIFICATION_SOUND_FILE) {
+            if(result==RESULT_OK && data!=null && data.getData()!=null) {
+                Uri sound=data.getData();
+                Context context=getApplicationContext();
+                new Thread(()->{
+                    try {
+                        NotificationTone.select(context,sound);
+                        runOnUiThread(()->{
+                            if(isDestroyed() || isFinishing())return;
+                            if("settings".equals(screen))render();
+                            alert("Dźwięk zapisany. Sprawdź go przyciskiem „Wyślij powiadomienie testowe”.");
+                        });
+                    } catch(Exception error) {
+                        DiagnosticLog.error("NOTIFICATION_TONE_SELECT",error);
+                        String reason=error instanceof java.io.IOException ? error.getMessage() : "";
+                        runOnUiThread(()->{
+                            if(!isDestroyed() && !isFinishing())
+                                alert(reason==null || reason.isEmpty()
+                                    ?"Nie można ustawić tego dźwięku.":reason);
+                        });
+                    }
+                },"notification-tone-import").start();
+            }
+            return;
+        }
         if(request==TASK_ALARM_SOUND_FILE) {
             if(result==RESULT_OK && data!=null && data.getData()!=null) {
                 Uri uri=data.getData();
