@@ -1,3 +1,8 @@
+## 2026-12-31 — Numer wersji pod ikoną (Android Beta 1.04 / 394)
+
+- Na ekranie głównym Androida pod ikoną Bety widnieje krótka nazwa „EDHOME 1.04”. Podpis automatycznie korzysta z numeru bieżącej wersji.
+- Grafika ikony, skróty po jej przytrzymaniu, dane i funkcje aplikacji pozostają bez zmian. Wydanie tylko na Androida w kanale Beta.
+
 ## 2026-12-31 — Powiadomienia i test alarmu z blokadą ekranu (Android Beta 1.03 / 393)
 
 - Ustawienia → Powiadomienia → Testy i dźwięki: pojedyncze lub podwójne powiadomienie próbne, przełącznik grupowania dziennego, dźwięk zwykłych powiadomień w ustawieniach Androida i własny plik audio dla alarmów godzinowych.
