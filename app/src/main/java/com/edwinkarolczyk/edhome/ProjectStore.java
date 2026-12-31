@@ -513,6 +513,17 @@ final class ProjectStore {
         return out;
     }
 
+    static long lastWorkedTask(SQLiteDatabase db,long projectId) {
+        Set<Long> projects=descendantIds(db,projectId);
+        if(projects.isEmpty())return 0L;
+        try(Cursor row=db.rawQuery(
+            "SELECT s.task_id FROM project_task_work_sessions s JOIN tasks t ON t.id=s.task_id "
+                +"WHERE t.project_id IN ("+inClause(projects)+") "
+                +"ORDER BY s.started_at DESC,s.id DESC LIMIT 1",args(projects))) {
+            return row.moveToFirst()?row.getLong(0):0L;
+        }
+    }
+
     static Stats stats(SQLiteDatabase db,long projectId) {
         Set<Long> ids=descendantIds(db,projectId);
         if(ids.isEmpty())return new Stats(0,0,0,0,0,0,0,0,0,false);

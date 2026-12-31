@@ -887,8 +887,14 @@ public final class MainActivity extends Activity {
         if (BetaUpdater.isBeta() && getIntent() != null
                 && getIntent().getBooleanExtra("open_paycheck_budget",false))
             screen="paycheck_budget";
+        restorePendingProjectPhoto(savedState);
         if (!openLauncherProjects(getIntent(), false))
             applyProjectTaskIntent(getIntent(),false);
+        try {
+            ProjectTaskPhotoPreview.prune(this,db.getReadableDatabase());
+        } catch(Exception error) {
+            DiagnosticLog.error("PROJECT_PHOTO_PREVIEW_PRUNE",error);
+        }
         updater = new BetaUpdater(this);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -6348,7 +6354,8 @@ public final class MainActivity extends Activity {
         results.setOrientation(LinearLayout.VERTICAL);
         if(!keepHeader)searchCard.addView(results);
         String lastKey="project_last_active_task_"+projectId;
-        long lastTask=prefs.getLong(lastKey,0L);
+        long fromHistory=ProjectStore.lastWorkedTask(db.getReadableDatabase(),projectId);
+        long lastTask=fromHistory>0L?fromHistory:prefs.getLong(lastKey,0L);
         if(lastTask>0) {
             ProjectStore.TaskItem active=findProjectTask(projectId,lastTask);
             if(active!=null) {
@@ -6771,6 +6778,54 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void restorePendingProjectPhoto(Bundle state) {
+        if(state==null)return;
+        long taskId=state.getLong("pending_project_photo_task_id");
+        int slot=state.getInt("pending_project_photo_slot");
+        if(taskId<=0L||slot<1||slot>2)return;
+        pendingProjectTaskThumbnailId=taskId;
+        pendingProjectTaskThumbnailSlot=slot;
+        String filename=state.getString("pending_project_photo_camera_filename","");
+        if(filename.matches("edhome_task_"+taskId+"_[0-9]+_photo[.]jpg")) {
+            try {
+                pendingProjectTaskCameraFile=new java.io.File(
+                    new java.io.File(getCacheDir(),"storage_camera"),filename);
+                pendingProjectTaskCameraUri=FileProvider.getUriForFile(this,
+                    getPackageName()+".storage.files",pendingProjectTaskCameraFile);
+            } catch(IllegalArgumentException error) {
+                cleanupProjectTaskCameraTemp();
+                DiagnosticLog.error("PROJECT_TASK_PHOTO_RESTORE",error);
+            }
+        }
+        ProjectStore.TaskRef target=ProjectStore.taskRef(db.getReadableDatabase(),taskId);
+        if(target!=null) {
+            screen="projects";
+            selectedProjectId=target.projectId;
+            pendingProjectTaskFocusId=taskId;
+        }
+    }
+
+    private void saveProjectTaskPhoto(long taskId,int slot,Uri photo) throws Exception {
+        SQLiteDatabase database=db.getWritableDatabase();
+        if(ProjectStore.taskRef(database,taskId)==null)
+            throw new IllegalArgumentException("Czynność już nie istnieje.");
+        android.graphics.Bitmap image=ProjectTaskPhotoPreview.prepare(getContentResolver(),photo);
+        try {
+            String thumbnail=StorageThumbs.compress(image);
+            String old=ProjectStore.taskThumbnail(database,taskId,slot);
+            ProjectTaskPhotoPreview.save(this,taskId,slot,thumbnail,image);
+            try {
+                ProjectStore.setTaskThumbnail(database,taskId,slot,thumbnail);
+            } catch(RuntimeException error) {
+                if(!thumbnail.equals(old))ProjectTaskPhotoPreview.remove(this,taskId,slot,thumbnail);
+                throw error;
+            }
+            if(!thumbnail.equals(old))ProjectTaskPhotoPreview.remove(this,taskId,slot,old);
+        } finally {
+            image.recycle();
+        }
+    }
+
     private void cleanupProjectTaskCameraTemp() {
         pendingProjectTaskCameraUri=null;
         java.io.File file=pendingProjectTaskCameraFile;
@@ -6785,8 +6840,10 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Anuluj",null)
             .setPositiveButton("Usuń",(dialog,which)->{
                 try {
-                    ProjectStore.setTaskThumbnail(db.getWritableDatabase(),taskId,
-                        slot,null);
+                    SQLiteDatabase database=db.getWritableDatabase();
+                    String old=ProjectStore.taskThumbnail(database,taskId,slot);
+                    ProjectStore.setTaskThumbnail(database,taskId,slot,null);
+                    ProjectTaskPhotoPreview.remove(this,taskId,slot,old);
                     DiagnosticLog.event("PROJECT_TASK_THUMBNAIL_REMOVED",
                         "task="+taskId+" slot="+slot);
                     render();
@@ -6797,10 +6854,8 @@ public final class MainActivity extends Activity {
     }
 
     private void showProjectTaskPhoto(long taskId,int selectedSlot) {
-        android.graphics.Bitmap first=projectThumbnailBitmap(
-            ProjectStore.taskThumbnail(db.getReadableDatabase(),taskId,1));
-        android.graphics.Bitmap second=projectThumbnailBitmap(
-            ProjectStore.taskThumbnail(db.getReadableDatabase(),taskId,2));
+        android.graphics.Bitmap first=projectTaskPreviewBitmap(taskId,1);
+        android.graphics.Bitmap second=projectTaskPreviewBitmap(taskId,2);
         ProjectTaskPhotoDialog.show(this,first,second,selectedSlot,
             new ProjectTaskPhotoDialog.Actions(){
                 @Override public void replace(int slot) {
@@ -6810,6 +6865,12 @@ public final class MainActivity extends Activity {
                     confirmDeleteProjectTaskPhoto(taskId,slot);
                 }
             });
+    }
+
+    private android.graphics.Bitmap projectTaskPreviewBitmap(long taskId,int slot) {
+        String thumbnail=ProjectStore.taskThumbnail(db.getReadableDatabase(),taskId,slot);
+        android.graphics.Bitmap larger=ProjectTaskPhotoPreview.load(this,taskId,slot,thumbnail);
+        return larger!=null?larger:projectThumbnailBitmap(thumbnail);
     }
 
     private View projectTaskThumbnailView(long taskId,int slot) {
@@ -6824,9 +6885,10 @@ public final class MainActivity extends Activity {
             image.setClipToOutline(true);
             thumbnail=image;
         }else{
-            TextView placeholder=text("+",19,true);
-            placeholder.setGravity(Gravity.CENTER);
-            placeholder.setTextColor(subdued);
+            ImageView placeholder=new ImageView(this);
+            placeholder.setImageResource(R.drawable.ic_project_add_photo);
+            placeholder.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            placeholder.setImageTintList(ColorStateList.valueOf(subdued));
             placeholder.setBackground(rounded(surface));
             thumbnail=placeholder;
         }
@@ -7563,8 +7625,11 @@ public final class MainActivity extends Activity {
             }
             if(overrun>0)timeLine+=" • przekroczenie: "+projectTimeText(overrun);
             TextView projectTime=text(timeLine,11,false);
-            projectTime.setMaxLines(1);
-            projectTime.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if(!expanded) {
+                projectTime.setMaxLines(1);
+                projectTime.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            }
+            // Rozwinięta karta nie ukrywa pozostałego czasu także przy większej czcionce.
             bindProjectTimeStatus(projectTime,box,taskId,minutes,activeStarted);
             box.addView(projectTime);
             LinearLayout details=new LinearLayout(this);
@@ -26863,6 +26928,14 @@ public final class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putLong("pending_plan_project_id",pendingPlanProjectId);
+        if(pendingProjectTaskThumbnailId>0&&pendingProjectTaskThumbnailSlot>=1
+                &&pendingProjectTaskThumbnailSlot<=2) {
+            outState.putLong("pending_project_photo_task_id",pendingProjectTaskThumbnailId);
+            outState.putInt("pending_project_photo_slot",pendingProjectTaskThumbnailSlot);
+            if(pendingProjectTaskCameraFile!=null)
+                outState.putString("pending_project_photo_camera_filename",
+                    pendingProjectTaskCameraFile.getName());
+        }
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -26900,18 +26973,18 @@ public final class MainActivity extends Activity {
             pendingProjectTaskThumbnailId=0;
             pendingProjectTaskThumbnailSlot=0;
             try {
-                if(result==RESULT_OK&&taskId>0&&slot>=1&&slot<=2){
+                if(result==RESULT_OK){
+                    if(taskId<=0||slot<1||slot>2)
+                        throw new IllegalStateException("Nie odnaleziono czynności zdjęcia. Spróbuj ponownie.");
                     if(photo==null||file==null||!file.exists()||file.length()<4)
                         throw new IllegalArgumentException(
                             "Aparat nie zapisał zdjęcia. Spróbuj ponownie.");
-                    String jpeg=StorageThumbs.compress(getContentResolver(),photo);
-                    ProjectStore.setTaskThumbnail(
-                        db.getWritableDatabase(),taskId,slot,jpeg);
+                    saveProjectTaskPhoto(taskId,slot,photo);
                     DiagnosticLog.event("PROJECT_TASK_THUMBNAIL_SAVED",
                         "task="+taskId+" slot="+slot+" source=camera");
                     render();
                 }
-            }catch(Exception error){
+            }catch(Exception|OutOfMemoryError error){
                 DiagnosticLog.error("PROJECT_TASK_PHOTO_CAMERA_RESULT",error);
                 alert(error.getMessage()==null
                     ?"Nie udało się zapisać zdjęcia czynności.":error.getMessage());
@@ -26925,15 +26998,17 @@ public final class MainActivity extends Activity {
             int slot=pendingProjectTaskThumbnailSlot;
             pendingProjectTaskThumbnailId=0;
             pendingProjectTaskThumbnailSlot=0;
-            if(result==RESULT_OK&&taskId>0&&data!=null&&data.getData()!=null){
+            if(result==RESULT_OK){
                 try{
-                    String jpeg=StorageThumbs.compress(getContentResolver(),data.getData());
-                    ProjectStore.setTaskThumbnail(
-                        db.getWritableDatabase(),taskId,slot,jpeg);
+                    if(taskId<=0||slot<1||slot>2)
+                        throw new IllegalStateException("Nie odnaleziono czynności zdjęcia. Spróbuj ponownie.");
+                    if(data==null||data.getData()==null)
+                        throw new IllegalArgumentException("Nie wybrano zdjęcia. Spróbuj ponownie.");
+                    saveProjectTaskPhoto(taskId,slot,data.getData());
                     DiagnosticLog.event("PROJECT_TASK_THUMBNAIL_SAVED",
                         "task="+taskId+" slot="+slot);
                     render();
-                }catch(Exception error){
+                }catch(Exception|OutOfMemoryError error){
                     alert(error.getMessage()==null
                         ?"Nie udało się zapisać zdjęcia czynności.":error.getMessage());
                 }

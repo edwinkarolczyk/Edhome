@@ -40,34 +40,44 @@ final class ProjectTaskPhotoDialog {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.BLACK);
 
+        root.setOnApplyWindowInsetsListener((view,insets)->{
+            view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
+                insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+
+        LinearLayout navigation=row(activity);
+        Button previous=button(activity,"‹",48);
+        previous.setContentDescription("Poprzednie zdjęcie");
+        Button next=button(activity,"›",48);
+        next.setContentDescription("Następne zdjęcie");
         TextView heading=new TextView(activity);
         heading.setTextColor(Color.WHITE);
         heading.setTextSize(17);
         heading.setGravity(Gravity.CENTER);
-        heading.setPadding(12,20,12,12);
-        root.addView(heading,new LinearLayout.LayoutParams(-1,-2));
+        navigation.addView(previous);
+        navigation.addView(heading,new LinearLayout.LayoutParams(0,-2,1f));
+        navigation.addView(next);
+        root.addView(navigation,new LinearLayout.LayoutParams(-1,-2));
 
         PhotoSurface surface=new PhotoSurface(activity);
         root.addView(surface,new LinearLayout.LayoutParams(-1,0,1f));
 
-        LinearLayout bar=new LinearLayout(activity);
-        bar.setGravity(Gravity.CENTER);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        Button previous=button(activity,"‹");
-        Button next=button(activity,"›");
-        Button replace=button(activity,"Zmień");
-        Button remove=button(activity,"Usuń");
-        Button close=button(activity,"Zamknij");
-        bar.addView(previous);
-        bar.addView(next);
+        LinearLayout bar=row(activity);
+        Button replace=button(activity,"Zmień",0);
+        Button remove=button(activity,"Usuń",0);
+        Button close=button(activity,"Zamknij",0);
         bar.addView(replace);
         bar.addView(remove);
         bar.addView(close);
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
+        final int count=(first==null?0:1)+(second==null?0:1);
 
         final Runnable[] update=new Runnable[1];
         update[0]=()->{
-            heading.setText("Zdjęcie "+(index[0]+1)+" z 2");
+            heading.setText("Zdjęcie "+(count==1?1:index[0]+1)+" z "+count);
+            previous.setEnabled(index[0]>0&&photos[0]!=null);
+            next.setEnabled(index[0]<1&&photos[1]!=null);
             surface.setPhoto(photos[index[0]]);
             replace.setEnabled(photos[index[0]]!=null);
             remove.setEnabled(photos[index[0]]!=null);
@@ -96,17 +106,34 @@ final class ProjectTaskPhotoDialog {
         dialog.show();
         Window window=dialog.getWindow();
         if(window!=null)window.setLayout(-1,-1);
+        root.requestApplyInsets();
     }
 
-    private static Button button(Activity activity,String title) {
+    private static int dp(Activity activity,int value) {
+        return Math.round(value*activity.getResources().getDisplayMetrics().density);
+    }
+
+    private static LinearLayout row(Activity activity) {
+        LinearLayout row=new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(dp(activity,8),dp(activity,4),dp(activity,8),dp(activity,4));
+        return row;
+    }
+
+    private static Button button(Activity activity,String title,int widthDp) {
         Button button=new Button(activity);
         button.setText(title);
         button.setTextSize(12);
         button.setAllCaps(false);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
-        button.setPadding(4,0,4,0);
-        button.setLayoutParams(new LinearLayout.LayoutParams(0,52,1f));
+        button.setPadding(dp(activity,4),0,dp(activity,4),0);
+        button.setMinimumHeight(dp(activity,52));
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(
+            dp(activity,widthDp),-2,widthDp==0?1f:0f);
+        size.setMargins(dp(activity,2),0,dp(activity,2),0);
+        button.setLayoutParams(size);
         return button;
     }
 
