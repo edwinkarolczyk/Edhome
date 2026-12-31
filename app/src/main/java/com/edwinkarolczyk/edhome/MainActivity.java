@@ -2195,7 +2195,7 @@ public final class MainActivity extends Activity {
                 case "shopping": shopping(); break;
                 case "places": places(); break;
                 case "garden": garden(); break;
-                case "floorplan": floorPlanShell(); break;
+                case "floorplan": floorPlanThreeD(); break;
                 case "storage": storage(); break;
                 case "vehicles": vehicles(); break;
                 case "paycheck": paycheck(); break;
@@ -24066,9 +24066,6 @@ public final class MainActivity extends Activity {
 
     private void floorPlanShell() {
         header("Plan domu / posesji");
-        if (BetaUpdater.isBeta()) smallButton(body, "Dom i Sterownia 3D",
-            () -> go("floorplan_3d"));
-
         LinearLayout intro = card();
         intro.addView(text("Nowa funkcja — wydmuszka", 20, true));
         intro.addView(text(
