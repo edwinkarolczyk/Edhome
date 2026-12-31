@@ -21,7 +21,7 @@ legacy = receiver.split("if(legacy) {\n            // Each task", 1)[1].split(
 )[0]
 assert "for(DailyTask task:dailyTasks)notifyDailyTask" in legacy
 assert "notifyDailySummary" in legacy
-assert "grouped ? SILENT_CHANNEL : CHANNEL_ID" in receiver
+assert "grouped ? SILENT_CHANNEL : NotificationTone.audibleChannel(context)" in receiver
 assert "pref.edit()" in legacy and '"reminder_legacy_day"' in legacy
 assert "notifyPlanning(context,notifications,planning.suggested," in legacy
 assert 'notifications.notify("edhome-task-"+task.id,ALARM_ID,builder.build())' in receiver
