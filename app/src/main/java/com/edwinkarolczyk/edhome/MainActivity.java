@@ -27109,17 +27109,15 @@ public final class MainActivity extends Activity {
                 new Thread(()->{
                     try {
                         NotificationTone.select(context,sound);
-                        runOnUiThread(()->{
-                            if(isDestroyed() || isFinishing())return;
+                        runOnLiveUi(()->{
                             if("settings".equals(screen))render();
                             alert("Dźwięk zapisany. Sprawdź go przyciskiem „Wyślij powiadomienie testowe”.");
                         });
                     } catch(Exception error) {
                         DiagnosticLog.error("NOTIFICATION_TONE_SELECT",error);
                         String reason=error instanceof java.io.IOException ? error.getMessage() : "";
-                        runOnUiThread(()->{
-                            if(!isDestroyed() && !isFinishing())
-                                alert(reason==null || reason.isEmpty()
+                        runOnLiveUi(()->{
+                            alert(reason==null || reason.isEmpty()
                                     ?"Nie można ustawić tego dźwięku.":reason);
                         });
                     }
