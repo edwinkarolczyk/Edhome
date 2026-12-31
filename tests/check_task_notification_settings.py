@@ -1,0 +1,40 @@
+"""Source-level contract for task notification settings and isolated test delivery."""
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+src = root / "app/src/main/java/com/edwinkarolczyk/edhome"
+main = (src / "MainActivity.java").read_text()
+receiver = (src / "ReminderReceiver.java").read_text()
+service = (src / "TaskAlarmService.java").read_text()
+prefs = (src / "TaskNotificationPreferences.java").read_text()
+
+assert '"NFC i skan","Powiadomienia","Połączenia"' in main
+assert 'settingsChoice("notification_tests"' in main
+for button in ("Wyślij powiadomienie testowe", "Wyślij 2 powiadomienia testowe",
+               "Wybierz własny plik audio", "Odsłuchaj alarm", "Grupuj przypomnienia dzienne"):
+    assert button in main
+assert 'settingsYesNo(notifications,"Grupuj przypomnienia dzienne",\n                    TaskNotificationPreferences.GROUP_DAILY,true,null)' in main
+assert 'count > 1 && prefs(context).getBoolean(GROUP_DAILY, true)' in prefs
+assert 'boolean grouped = TaskNotificationPreferences.groupDaily(context, dailyTasks.size());' in receiver
+assert 'planning.needsAssignee, grouped);' in receiver
+assert 'silent ? SILENT_CHANNEL : CHANNEL_ID' in receiver
+assert 'Notification.GROUP_ALERT_SUMMARY' in receiver
+test = receiver.split('static boolean postNotificationTest',1)[1].split('private static void notifyDailyTask',1)[0]
+assert 'LegacyCompat.notificationsEnabled(manager)' in test
+assert 'LegacyCompat.channelEnabled(manager, CHANNEL_ID)' in test
+assert 'TaskNotificationPreferences.groupDaily(context, count)' in test
+assert 'audible ? CHANNEL_ID : SILENT_CHANNEL' in test
+assert 'manager.notify(TEST_TAG, id, builder.build())' in test
+assert 'applyReminderGroup(builder, grouped, TEST_GROUP, summary)' in test
+for forbidden in ['schedule(', 'completeAction(', 'snoozeAction(', 'getWritableDatabase', 'pendingRings']:
+    assert forbidden not in test
+assert 'Intent.ACTION_OPEN_DOCUMENT' in main
+assert 'takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)' in main
+assert 'void onPause() {\n        stopTaskAlarmPreview();' in main
+assert 'TaskNotificationPreferences.setAlarmSource' in main and 'TaskNotificationPreferences.setAlarmSource' in service
+assert 'recoverSound(MediaPlayer failed, boolean fallback)' in service
+assert 'if (player != failed) return;' in service
+assert 'fallback && !ringingTasks.isEmpty()' in service
+assert 'TaskNotificationPreferences.ALARM_VIBRATION, true' in service
+assert 'task_alarm_custom_sound_uri' not in (src / "DataBackup.java").read_text()
+print("Task notification settings, source selection, grouped delivery and isolated tests: PASS")

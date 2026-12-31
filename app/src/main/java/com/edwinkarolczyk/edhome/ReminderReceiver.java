@@ -41,9 +41,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
     private static final String SILENT_CHANNEL = "edhome-task-alarm-cards-v1";
     private static final String DAILY_GROUP = "edhome-daily-task-reminders";
     private static final int DAILY_SUMMARY_ID = 7127;
+    private static final String TEST_TAG = "edhome-notification-test";
+    private static final String TEST_GROUP = "edhome-test-task-reminders";
     // Receiver and foreground service run on the same main thread/process.
     private static final java.util.Map<Long, String> pendingRings = new java.util.HashMap<>();
-    private static final String CHANNEL_ID = "edhome-task-due-alert-v3";
+    static final String CHANNEL_ID = "edhome-task-due-alert-v3";
     private static final int ALARM_ID = 7125;
     private static final int PLAN_ALARM_ID = 7126;
     private static final String DATABASE = "edhome-beta-preview.db";
@@ -128,6 +130,54 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 snoozeAction(context, taskId, occurrence, 5));
     }
 
+    private static void applyReminderGroup(Notification.Builder builder,
+            boolean grouped, String key, boolean summary) {
+        if (!grouped || Build.VERSION.SDK_INT < 24) return;
+        builder.setGroup(key).setGroupSummary(summary);
+        if (Build.VERSION.SDK_INT >= 26)
+            builder.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
+    }
+
+    static void ensureNotificationChannels(NotificationManager notifications) {
+        LegacyCompat.ensureAudibleChannel(notifications, CHANNEL_ID,
+            "Przypomnienia czynności • dźwięk i wibracje");
+        LegacyCompat.ensureChannel(notifications, SILENT_CHANNEL,
+            "Karty czynności (bez dodatkowego dźwięku)", NotificationManager.IMPORTANCE_LOW,
+            "Dźwięk odtwarza alarm lub podsumowanie.", true, false, true);
+    }
+
+    /** Test uses the actual task channels but never reads or writes real tasks. */
+    static boolean postNotificationTest(Context context, int count) {
+        NotificationManager manager = (NotificationManager)
+            context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null || !LegacyCompat.notificationsEnabled(manager)) return false;
+        ensureNotificationChannels(manager);
+        if (!LegacyCompat.channelEnabled(manager, CHANNEL_ID)) return false;
+        for (int id = 0; id <= 2; id++) manager.cancel(TEST_TAG, id);
+        boolean grouped = TaskNotificationPreferences.groupDaily(context, count);
+        for (int id = 1; id <= count; id++)
+            postTestCard(context, manager, id, grouped, false,
+                "EDHOME • powiadomienie testowe " + id);
+        if (grouped) postTestCard(context, manager, 0, true, true,
+            "EDHOME • 2 powiadomienia testowe");
+        return true;
+    }
+
+    private static void postTestCard(Context context, NotificationManager manager,
+            int id, boolean grouped, boolean summary, String title) {
+        boolean audible = !grouped || summary;
+        Notification.Builder builder = LegacyCompat.notificationBuilder(context,
+                audible ? CHANNEL_ID : SILENT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_edhome).setContentTitle(title)
+            .setContentText("Test ustawień. Nie dotyczy prawdziwych czynności.")
+            .setVisibility(Notification.VISIBILITY_PRIVATE);
+        applyReminderGroup(builder, grouped, TEST_GROUP, summary);
+        if (Build.VERSION.SDK_INT < 26 && audible)
+            builder.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
+        if (Build.VERSION.SDK_INT >= 26) builder.setTimeoutAfter(60_000L);
+        manager.notify(TEST_TAG, id, builder.build());
+    }
+
     private static void notifyDailyTask(Context context,
             NotificationManager notifications,DailyTask task, boolean grouped) {
         // String tag utrzymuje unikalność także dla dużych SQLite id.
@@ -154,7 +204,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_ALARM)
             .setPriority(Notification.PRIORITY_MAX);
-        if (grouped && Build.VERSION.SDK_INT >= 24) builder.setGroup(DAILY_GROUP);
+        applyReminderGroup(builder, grouped, DAILY_GROUP, false);
         if (!grouped && Build.VERSION.SDK_INT < 26)
             builder.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
         addTaskActions(context, builder, task.id, null);
@@ -179,15 +229,14 @@ public final class ReminderReceiver extends BroadcastReceiver {
             .setStyle(new Notification.BigTextStyle().bigText(names))
             .setContentIntent(open).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setAutoCancel(true);
-        if (Build.VERSION.SDK_INT >= 24)
-            summary.setGroup(DAILY_GROUP).setGroupSummary(true);
+        applyReminderGroup(summary, true, DAILY_GROUP, true);
         if (Build.VERSION.SDK_INT < 26)
             summary.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
         notifications.notify(DAILY_SUMMARY_ID, summary.build());
     }
 
     private static void notifyPlanning(Context context,
-            NotificationManager notifications,int proposed,int missing) {
+            NotificationManager notifications,int proposed,int missing,boolean silent) {
         Intent destination=new Intent(context,MainActivity.class)
             .setAction("com.edwinkarolczyk.edhome.OPEN_TASK_PLANNING")
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
@@ -196,7 +245,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
         PendingIntent open=PendingIntent.getActivity(context,PLAN_ALARM_ID+10,
             destination,PendingIntent.FLAG_UPDATE_CURRENT
                 |LegacyCompat.immutableFlag());
-        Notification notification=LegacyCompat.notificationBuilder(context,CHANNEL_ID)
+        Notification notification=LegacyCompat.notificationBuilder(context,silent ? SILENT_CHANNEL : CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_edhome)
             .setContentTitle("EDHOME • propozycje terminów")
             .setContentText("Nowe terminy: "+proposed
@@ -612,14 +661,10 @@ public final class ReminderReceiver extends BroadcastReceiver {
             context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (notifications == null || !LegacyCompat.notificationsEnabled(notifications))
             return;
-        LegacyCompat.ensureAudibleChannel(notifications, CHANNEL_ID,
-            "Przypomnienia czynności • dźwięk i wibracje");
-        LegacyCompat.ensureChannel(notifications, SILENT_CHANNEL,
-            "Karty czynności (bez dodatkowego dźwięku)", NotificationManager.IMPORTANCE_LOW,
-            "Dźwięk odtwarza alarm lub podsumowanie.", true, false, true);
+        ensureNotificationChannels(notifications);
         if(legacy) {
             // Each task keeps its own card and actions. Only the summary alerts.
-            boolean grouped = BetaUpdater.isBeta() && dailyTasks.size() > 1;
+            boolean grouped = TaskNotificationPreferences.groupDaily(context, dailyTasks.size());
             for(DailyTask task:dailyTasks)notifyDailyTask(context,notifications,task,grouped);
             if(grouped)notifyDailySummary(context,notifications,dailyTasks.size(),
                 dailyTaskNames.toString());
@@ -628,7 +673,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 .putString("reminder_legacy_day",today.toString());
             if(planningFresh&&planning!=null) {
                 notifyPlanning(context,notifications,planning.suggested,
-                    planning.needsAssignee);
+                    planning.needsAssignee, grouped);
                 saved.putString("task_planner_last_notice",planning.digest);
             }
             saved.apply();

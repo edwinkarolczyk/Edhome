@@ -8,9 +8,7 @@ import android.widget.RemoteViews;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
-import android.media.AudioAttributes;
 import android.media.MediaPlayer;
-import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
@@ -149,26 +147,11 @@ public final class TaskAlarmService extends Service {
 
     private void startRinging() {
         stopPlayback();
-        try {
-            Uri sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-            if (sound == null) sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-            if (sound != null) {
-                player = new MediaPlayer();
-                player.setAudioAttributes(new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-                player.setDataSource(this, sound);
-                player.setLooping(true);
-                player.prepare();
-                player.start();
-            }
-        } catch (Exception error) {
-            DiagnosticLog.error("TASK_ALARM_AUDIO", error);
-            if (player != null) {
-                try { player.release(); } catch (Exception ignored) {}
-                player = null;
-            }
-        }
+        Uri customSound = TaskNotificationPreferences.customSound(this);
+        playSound(customSound == null ? TaskNotificationPreferences.defaultAlarmSound() : customSound,
+            customSound != null);
+        if (!TaskNotificationPreferences.prefs(this)
+                .getBoolean(TaskNotificationPreferences.ALARM_VIBRATION, true)) return;
         if (Build.VERSION.SDK_INT >= 31) {
             VibratorManager manager = (VibratorManager)getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
             vibrator = manager == null ? null : manager.getDefaultVibrator();
@@ -182,12 +165,51 @@ public final class TaskAlarmService extends Service {
         }
     }
 
-    private void stopPlayback() {
-        if (player != null) {
-            try { if (player.isPlaying()) player.stop(); } catch (Exception ignored) {}
-            try { player.release(); } catch (Exception ignored) {}
-            player = null;
+    private void playSound(Uri sound, boolean fallback) {
+        if (sound == null) return;
+        try {
+            MediaPlayer candidate = new MediaPlayer();
+            player = candidate;
+            TaskNotificationPreferences.setAlarmSource(candidate, this, sound);
+            candidate.setOnPreparedListener(ready -> {
+                if (player != ready || ringingTasks.isEmpty()) return;
+                try {
+                    player.setLooping(true);
+                    player.start();
+                } catch (IllegalStateException error) {
+                    DiagnosticLog.error("TASK_ALARM_AUDIO", error);
+                    recoverSound(ready, fallback);
+                }
+            });
+            candidate.setOnErrorListener((failed, what, extra) -> {
+                DiagnosticLog.event("TASK_ALARM_AUDIO_FAILED", "code=" + what);
+                recoverSound(failed, fallback);
+                return true;
+            });
+            candidate.prepareAsync();
+        } catch (Exception error) {
+            DiagnosticLog.error("TASK_ALARM_AUDIO", error);
+            recoverSound(player, fallback);
         }
+    }
+
+    private void recoverSound(MediaPlayer failed, boolean fallback) {
+        if (player != failed) return;
+        releasePlayer();
+        if (fallback && !ringingTasks.isEmpty())
+            playSound(TaskNotificationPreferences.defaultAlarmSound(), false);
+    }
+
+    private void releasePlayer() {
+        MediaPlayer current = player;
+        player = null;
+        if (current != null) {
+            try { current.release(); } catch (Exception ignored) {}
+        }
+    }
+
+    private void stopPlayback() {
+        releasePlayer();
         if (vibrator != null) {
             try { vibrator.cancel(); } catch (Exception ignored) {}
             vibrator = null;

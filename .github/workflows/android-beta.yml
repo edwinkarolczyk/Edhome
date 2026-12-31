@@ -155,6 +155,7 @@ jobs:
         run: |
           python3 tests/check_reminder_contract.py
           python3 tests/check_individual_reminders_suggestions.py
+          python3 tests/check_task_notification_settings.py
       - name: Hierarchical places regression
         run: |
           mkdir -p "$RUNNER_TEMP/places"

@@ -1015,6 +1015,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onPause() {
+        stopTaskAlarmPreview();
         disableNfcReaderMode();
         // Hide every private view BEFORE dropping FLAG_SECURE or taking a Recents snapshot.
         if (privateAuthDialog != null) {
@@ -24541,7 +24542,7 @@ public final class MainActivity extends Activity {
     private static final String[] SETTINGS_KEYS={"general","appearance","storage",
         "scan","notifications","connection"};
     private static final String[] SETTINGS_TITLES={"Ogólne","Wygląd","Magazyn",
-        "NFC i skan","Alarmy","Połączenia"};
+        "NFC i skan","Powiadomienia","Połączenia"};
 
     private String settingsSelectedTab() {
         String saved=prefs.getString("settings_selected_tab","general");
@@ -24642,6 +24643,87 @@ public final class MainActivity extends Activity {
         touchFeedback(box);
     }
 
+    private static final int TASK_ALARM_SOUND_FILE = 9338;
+    private static final int TASK_NOTIFICATION_TEST_PERMISSION = 9339;
+    private android.media.MediaPlayer taskAlarmPreview;
+    private final android.os.Handler taskAlarmPreviewHandler =
+        new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable stopTaskAlarmPreviewCallback = this::stopTaskAlarmPreview;
+
+    private void testTaskNotifications(int count) {
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(
+                android.Manifest.permission.POST_NOTIFICATIONS)
+                    !=android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
+                TASK_NOTIFICATION_TEST_PERMISSION + count - 1);
+            return;
+        }
+        try {
+            if(ReminderReceiver.postNotificationTest(this,count))
+                android.widget.Toast.makeText(this,"Sprawdź pasek powiadomień Androida.",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            else alert("Powiadomienia lub kanał przypomnień są wyłączone w Androidzie.");
+        } catch(SecurityException error) {
+            alert("Android nie pozwolił wyświetlić powiadomienia. Sprawdź uprawnienia.");
+        }
+    }
+
+    private void openTaskNotificationChannel() {
+        Intent settingsIntent;
+        if(Build.VERSION.SDK_INT>=26) {
+            ReminderReceiver.ensureNotificationChannels((android.app.NotificationManager)
+                getSystemService(Context.NOTIFICATION_SERVICE));
+            settingsIntent=new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())
+                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,ReminderReceiver.CHANNEL_ID);
+        } else {
+            settingsIntent=new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:"+getPackageName()));
+        }
+        try { startActivity(settingsIntent); }
+        catch(Exception error) { alert("Nie można otworzyć ustawień powiadomień Androida."); }
+    }
+
+    private void stopTaskAlarmPreview() {
+        taskAlarmPreviewHandler.removeCallbacks(stopTaskAlarmPreviewCallback);
+        android.media.MediaPlayer current=taskAlarmPreview;
+        taskAlarmPreview=null;
+        if(current!=null) current.release();
+    }
+
+    private void previewTaskAlarm() {
+        stopTaskAlarmPreview();
+        Uri sound=TaskNotificationPreferences.customSound(this);
+        if(sound==null) sound=TaskNotificationPreferences.defaultAlarmSound();
+        try {
+            android.media.MediaPlayer player=new android.media.MediaPlayer();
+            taskAlarmPreview=player;
+            TaskNotificationPreferences.setAlarmSource(player,this,sound);
+            player.setOnPreparedListener(ready->{
+                if(taskAlarmPreview!=ready) return;
+                taskAlarmPreviewHandler.removeCallbacks(stopTaskAlarmPreviewCallback);
+                try { ready.start(); }
+                catch(IllegalStateException error) { stopTaskAlarmPreview(); return; }
+                taskAlarmPreviewHandler.postDelayed(stopTaskAlarmPreviewCallback,4000L);
+            });
+            player.setOnCompletionListener(finished->{
+                if(taskAlarmPreview==finished) stopTaskAlarmPreview();
+            });
+            player.setOnErrorListener((failed,what,extra)->{
+                if(taskAlarmPreview==failed) {
+                    stopTaskAlarmPreview();
+                    alert("Nie udało się odtworzyć dźwięku. Wybierz inny plik lub alarm domyślny.");
+                }
+                return true;
+            });
+            player.prepareAsync();
+            taskAlarmPreviewHandler.postDelayed(stopTaskAlarmPreviewCallback,8000L);
+        } catch(Exception error) {
+            stopTaskAlarmPreview();
+            alert("Nie udało się odtworzyć dźwięku. Wybierz inny plik lub alarm domyślny.");
+        }
+    }
+
     private void settingsChoice(String pane,String label,String detail) {
         settingsLink(label,detail,()->showSettingsPane(pane));
     }
@@ -24669,7 +24751,9 @@ public final class MainActivity extends Activity {
                 settingsChoice("notifications","Przypomnienia i cisza",
                     (prefs.getBoolean("reminders_enabled",false)?"Włączone":"Wyłączone")
                         +" · cisza "+quietHoursStart()+"–"+quietHoursEnd());
-                settingsChoice("signals","Dźwięk i wibracje","Sygnały aplikacji i test");
+                settingsChoice("notification_tests","Testy i dźwięki",
+                    "Powiadomienie próbne, własny alarm, grupowanie");
+                settingsChoice("signals","Dźwięki aplikacji","Sygnały przy korzystaniu z EDHOME");
                 settingsChoice("alarm_permissions","Zgody Androida","Dokładne alarmy i kanał powiadomień");
                 settingsChoice("project_work","Licznik Projektów","Przypomnienie o trwającej pracy");
                 break;
@@ -25487,6 +25571,7 @@ public final class MainActivity extends Activity {
                             !=android.content.pm.PackageManager.PERMISSION_GRANTED)
                     requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
                         7130);
+                if(!enabled) TaskAlarmService.muteAll();
                 ReminderReceiver.schedule(this);
             });
             notifications.addView(text("Cisza: "+quietHoursStart()+"–"+quietHoursEnd(),
@@ -25500,6 +25585,41 @@ public final class MainActivity extends Activity {
                 DiagnosticLog.event("QUIET_HOURS_RESET");
                 render();
             });
+        }
+
+        if("notification_tests".equals(selected)) {
+            LinearLayout notifications=settingsPanel("Testy i dźwięki",
+                "Testy nie zapisują czynności ani nie zmieniają ich terminów.");
+            smallButton(notifications,"Wyślij powiadomienie testowe",()->testTaskNotifications(1));
+            if(BetaUpdater.isBeta()) {
+                smallButton(notifications,"Wyślij 2 powiadomienia testowe",()->testTaskNotifications(2));
+                settingsYesNo(notifications,"Grupuj przypomnienia dzienne",
+                    TaskNotificationPreferences.GROUP_DAILY,true,null);
+                notifications.addView(text("Razem: jedna grupa i jeden sygnał. Alarmy o godzinie, "
+                    +"które nakładają się w czasie, zawsze mają jeden wspólny sygnał.",12,false));
+            }
+            if(Build.VERSION.SDK_INT>=26)
+                smallButton(notifications,"Dźwięk zwykłych powiadomień",this::openTaskNotificationChannel);
+            if(BetaUpdater.isBeta()) {
+                LinearLayout alarm=settingsPanel("Alarm o wybranej godzinie",
+                    "Ten dźwięk jest niezależny od zwykłych powiadomień Androida.");
+                Uri custom=TaskNotificationPreferences.customSound(this);
+                alarm.addView(text(custom==null?"Dźwięk domyślny telefonu":"Wybrano własny plik audio",14,true));
+                smallButton(alarm,"Wybierz własny plik audio",()->{
+                    Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            |Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                    try { startActivityForResult(picker, TASK_ALARM_SOUND_FILE); }
+                    catch(Exception error) { alert("Nie udało się otworzyć wyboru pliku audio."); }
+                });
+                if(custom!=null) smallButton(alarm,"Użyj domyślnego alarmu",()->{
+                    prefs.edit().remove(TaskNotificationPreferences.ALARM_SOUND).apply();
+                    render();
+                });
+                settingsYesNo(alarm,"Wibracje alarmu",TaskNotificationPreferences.ALARM_VIBRATION,true,null);
+                smallButton(alarm,"Odsłuchaj alarm (do 4 s)",this::previewTaskAlarm);
+            }
         }
 
         if("signals".equals(selected)) {
@@ -25566,19 +25686,8 @@ public final class MainActivity extends Activity {
                     alert("Ten Android nie wymaga osobnego dostępu do dokładnych alarmów.");
                 }
             });
-            smallButton(notifications,"Ustawienia kanału przypomnień Android",()->{
-                Intent settingsIntent;
-                if(Build.VERSION.SDK_INT>=26) {
-                    settingsIntent=new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())
-                        .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,"edhome-task-due-alert-v3");
-                } else {
-                    settingsIntent=new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:"+getPackageName()));
-                }
-                try { startActivity(settingsIntent); }
-                catch(Exception error) { alert("Nie można otworzyć ustawień kanału: "+error.getMessage()); }
-            });
+            smallButton(notifications,"Ustawienia kanału przypomnień Android",
+                this::openTaskNotificationChannel);
             notifications.addView(text("Alarmy Androida używają osobnego kanału "
                 +"powiadomień z dźwiękiem i wibracją. Tryb Nie przeszkadzać "
                 +"i ustawienia systemowe mogą wyciszyć sygnał.",12,false));
@@ -26892,6 +27001,13 @@ public final class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int requestCode,
             String[] permissions,int[] grantResults) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults);
+        if(requestCode==TASK_NOTIFICATION_TEST_PERMISSION
+                ||requestCode==TASK_NOTIFICATION_TEST_PERMISSION+1) {
+            if(grantResults.length>0
+                    &&grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)
+                testTaskNotifications(requestCode-TASK_NOTIFICATION_TEST_PERMISSION+1);
+            return;
+        }
         if(requestCode==PROJECT_TASK_CAMERA_PERMISSION){
             boolean allowed=grantResults.length>0
                 &&grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED;
@@ -26940,6 +27056,20 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if(request==TASK_ALARM_SOUND_FILE) {
+            if(result==RESULT_OK && data!=null && data.getData()!=null) {
+                Uri uri=data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    prefs.edit().putString(TaskNotificationPreferences.ALARM_SOUND,uri.toString()).apply();
+                    prefs.edit().putString("settings_selected_tab","notifications").apply();
+                    if("settings".equals(screen)) showSettingsPane("notification_tests");
+                } catch(SecurityException error) {
+                    alert("Nie można zachować dostępu do pliku. Wybierz plik z pamięci telefonu.");
+                }
+            }
+            return;
+        }
         if(request==IMPORT_PROJECT_PLAN_CSV) {
             long projectId=pendingPlanProjectId;
             pendingPlanProjectId=0L;

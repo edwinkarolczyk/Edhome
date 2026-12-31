@@ -150,7 +150,7 @@ assert 'DiagnosticLog.error("FEEDBACK_VIBRATION", problem)' in feedback
 assert "static String diagnostics(Context context)" in feedback
 assert 'FeedbackSignals.diagnostics(this)' in main
 assert "Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS" in main
-assert '"edhome-task-due-alert-v3"' in main
+assert 'ReminderReceiver.CHANNEL_ID' in main and '"edhome-task-due-alert-v3"' in receiver
 print("PASS: dźwięk i wibracje Start/Stop, diagnostyka i ustawienia kanału")
 
 print("Project reminder Start + persistent chronometer + Stop contract: PASS")

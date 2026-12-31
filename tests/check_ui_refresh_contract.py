@@ -88,7 +88,7 @@ assert 'root.addView(bar,0,new LinearLayout.LayoutParams(-1,-2));' in main
 assert 'for(int rowIndex=0;rowIndex<2;rowIndex++)' in main
 assert 'for(int colIndex=0;colIndex<3;colIndex++)' in main
 assert '"Ogólne","Wygląd","Magazyn"' in main
-assert '"NFC i skan","Alarmy","Połączenia"' in main
+assert '"NFC i skan","Powiadomienia","Połączenia"' in main
 assert 'settings_selected_tab' in main
 assert 'screenScrollY.put("settings",0);' in main
 assert 'prefs.edit().putString("settings_selected_tab",tab).apply();' in main
@@ -97,7 +97,7 @@ for tab in ("appearance","storage","scan","notifications","connection"):
     assert f'case "{tab}":' in overview
 for pane in ("general","users","appearance","home_layout","tile_art","tile_gestures",
              "storage","thing_actions","box_actions","place_actions",
-             "nfc","nfc_types","scanner","notifications","signals","alarm_permissions",
+             "nfc","nfc_types","scanner","notifications","notification_tests","signals","alarm_permissions",
              "project_work","desktop","supla","data"):
     assert overview.count(f'settingsChoice("{pane}",')==1
     assert settings.count(f'"{pane}".equals(selected)')==1
