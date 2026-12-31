@@ -1,3 +1,9 @@
+## 2026-12-31 — Szybszy dostęp do Projektów (Android Beta 1.01 / 391)
+
+- Po przytrzymaniu ikony EDHOME: „Zarządzaj projektami” otwiera listę projektów. „Szybka czynność” i „Skanuj NFC” pozostają dostępne.
+- Na górze szczegółów grafitowego widoku projektu wraca wyszukiwanie i pełna nazwa ostatnio aktywnej czynności. Stuknięcie otwiera tę czynność.
+- Wydanie tylko na Androida. Bez zmian w danych, Windows i Stable.
+
 ## 2026-12-29 — Krótkie wersje (Android Beta 1.00 / 390, Desktop Beta 0.99)
 
 - Android przechodzi na numerację 1.00, 1.01, … z nadal rosnącym numerem kompilacji.
