@@ -60,7 +60,9 @@
             android:name=".NfcShortcutScannerActivity"
             android:exported="true" />
         <!-- Skróty statyczne po przytrzymaniu ikony aplikacji. -->
-        <activity android:name=".MainActivity" android:launchMode="singleTask">
+        <activity android:name=".MainActivity"
+            android:label="${betaLauncherLabel}"
+            android:launchMode="singleTask">
             <meta-data android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>

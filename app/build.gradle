@@ -48,7 +48,9 @@ android {
             applicationId 'com.edwinkarolczyk.edhome.beta'
             versionNameSuffix ''
             signingConfig signingConfigs.betaRelease
-            manifestPlaceholders = [appLabel: 'EDHOME Beta']
+            // Keep the launcher caption short enough for compact Android grids.
+            manifestPlaceholders = [appLabel: 'EDHOME Beta',
+                                    betaLauncherLabel: "EDHOME ${project.android.defaultConfig.versionName}".toString()]
             buildConfigField 'boolean', 'DIAGNOSTICS_ENABLED', 'true'
         }
     }
