@@ -18,4 +18,13 @@
             android:targetPackage="com.edwinkarolczyk.edhome.beta"
             android:targetClass="com.edwinkarolczyk.edhome.NfcShortcutScannerActivity" />
     </shortcut>
+    <shortcut android:shortcutId="manage_projects"
+        android:enabled="true"
+        android:icon="@drawable/ic_edhome_brand"
+        android:shortcutShortLabel="@string/shortcut_manage_projects"
+        android:shortcutLongLabel="@string/shortcut_manage_projects">
+        <intent android:action="com.edwinkarolczyk.edhome.action.MANAGE_PROJECTS"
+            android:targetPackage="com.edwinkarolczyk.edhome.beta"
+            android:targetClass="com.edwinkarolczyk.edhome.MainActivity" />
+    </shortcut>
 </shortcuts>

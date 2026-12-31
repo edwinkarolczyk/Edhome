@@ -172,7 +172,25 @@ public final class MainActivity extends Activity {
     private static final String ACTION_QUICK_TASK =
         "com.edwinkarolczyk.edhome.action.QUICK_TASK";
 
-    /** Jeden skrót ikony aplikacji: szybkie dodanie do tej samej tabeli tasks. */
+    private static final String ACTION_MANAGE_PROJECTS =
+        "com.edwinkarolczyk.edhome.action.MANAGE_PROJECTS";
+
+    /** Launcher shortcut opens the root project list, not the last project. */
+    private boolean openLauncherProjects(Intent intent, boolean renderNow) {
+        if (intent == null || !ACTION_MANAGE_PROJECTS.equals(intent.getAction()))
+            return false;
+        intent.setAction(Intent.ACTION_MAIN);
+        if (!BetaUpdater.isBeta() || !unlocked) return true;
+        if (renderNow && (!"projects".equals(screen) || selectedProjectId > 0L))
+            pushNavigationState();
+        selectedProjectId = 0L;
+        screenScrollY.put("projects", 0);
+        if (renderNow) navigateTo("projects", false);
+        else screen = "projects";
+        return true;
+    }
+
+    /** Skrót ikony aplikacji: szybkie dodanie do tej samej tabeli tasks. */
     private boolean openLauncherQuickTask(Intent intent) {
         if (intent == null || !ACTION_QUICK_TASK.equals(intent.getAction()))
             return false;
@@ -869,7 +887,8 @@ public final class MainActivity extends Activity {
         if (BetaUpdater.isBeta() && getIntent() != null
                 && getIntent().getBooleanExtra("open_paycheck_budget",false))
             screen="paycheck_budget";
-        applyProjectTaskIntent(getIntent(),false);
+        if (!openLauncherProjects(getIntent(), false))
+            applyProjectTaskIntent(getIntent(),false);
         updater = new BetaUpdater(this);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -1069,6 +1088,7 @@ public final class MainActivity extends Activity {
         setIntent(intent);
         if (completeTaskFromReminderIntent(intent)) return;
         if (openLauncherQuickTask(intent)) return;
+        if (openLauncherProjects(intent, true)) return;
         if (openOverduePlanIntent(intent)) return;
         if (openTaskReminderIntent(intent,true)) return;
         if(applyProjectTaskIntent(intent,true)) {
