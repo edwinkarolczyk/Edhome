@@ -1,3 +1,9 @@
+## 2026-12-31 — Powiadomienia i test alarmu z blokadą ekranu (Android Beta 1.03 / 393)
+
+- Ustawienia → Powiadomienia → Testy i dźwięki: pojedyncze lub podwójne powiadomienie próbne, przełącznik grupowania dziennego, dźwięk zwykłych powiadomień w ustawieniach Androida i własny plik audio dla alarmów godzinowych.
+- Sprawdź alarm za minutę: test przez Androida z właściwym dźwiękiem i wibracją, bez tworzenia czynności. Kończy się po 12 sekundach albo po użyciu „Wycisz test”. Prawdziwy alarm ma pierwszeństwo.
+- Wydanie tylko na Androida. Windows i Stable bez zmian.
+
 ## 2026-12-31 — Poprawki Projektów po audycie (Android Beta 1.02 / 392)
 
 - Po odtworzeniu ekranu aplikacja pamięta czynność i miejsce zdjęcia przy powrocie z aparatu lub galerii.

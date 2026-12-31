@@ -435,7 +435,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
     }
 
     @Override public void onReceive(Context context, Intent intent) {
-        if (intent == null) return;
+        if (intent == null || TimedAlarmTest.receive(context, intent)) return;
         String action = intent.getAction();
         if (ACTION_MUTE_ALL.equals(action)) {
             pendingRings.clear();

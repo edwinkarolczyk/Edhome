@@ -34,7 +34,19 @@ assert 'void onPause() {\n        stopTaskAlarmPreview();' in main
 assert 'TaskNotificationPreferences.setAlarmSource' in main and 'TaskNotificationPreferences.setAlarmSource' in service
 assert 'recoverSound(MediaPlayer failed, boolean fallback)' in service
 assert 'if (player != failed) return;' in service
-assert 'fallback && !ringingTasks.isEmpty()' in service
+assert 'fallback && (isTestRinging() || !ringingTasks.isEmpty())' in service
 assert 'TaskNotificationPreferences.ALARM_VIBRATION, true' in service
 assert 'task_alarm_custom_sound_uri' not in (src / "DataBackup.java").read_text()
+timed = (src / "TimedAlarmTest.java").read_text()
+assert 'Sprawdź alarm za minutę' in main
+assert 'DELAY_MS = 60_000L' in timed and 'RING_MS = 12_000L' in timed
+assert 'setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP' in timed
+assert 'Build.VERSION.SDK_INT >= 31 && !LegacyCompat.canScheduleExactAlarms(context)' in timed
+assert 'TimedAlarmTest.receive(context, intent)' in receiver
+assert 'stopTest(intent.getLongExtra(DUE, 0L))' in timed
+assert 'active.activeTestDue == due' in service
+assert 'if (!ringingTasks.isEmpty()) {\n            DiagnosticLog.event("TASK_ALARM_TEST_SKIPPED_REAL_ALARM")' in service
+assert service.index('if (activeTestDue != 0L) {', service.index('long taskId = intent')) < service.index('boolean first = ringingTasks.join')
+assert 'handler.postDelayed(testTimeout, TimedAlarmTest.RING_MS)' in service
+assert all(term not in timed for term in ('getDatabasePath', 'getSharedPreferences', 'snoozeAction', 'stopTaskReminder'))
 print("Task notification settings, source selection, grouped delivery and isolated tests: PASS")

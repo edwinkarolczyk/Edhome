@@ -23,7 +23,8 @@ import android.os.VibratorManager;
 /** Beta-only persistent ringing for a task with a selected reminder time. */
 public final class TaskAlarmService extends Service {
     static final String ACTION_START = "com.edwinkarolczyk.edhome.START_TASK_ALARM";
-    private static final String CHANNEL = "edhome-task-alarm-ringing-v1";
+    static final String ACTION_TEST = "com.edwinkarolczyk.edhome.START_TEST_TASK_ALARM";
+    static final String CHANNEL = "edhome-task-alarm-ringing-v1";
     private static final int NOTIFICATION_ID = 7138;
     private static TaskAlarmService active;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -31,6 +32,10 @@ public final class TaskAlarmService extends Service {
     private final Runnable timeout = () -> {
         DiagnosticLog.event("TASK_ALARM_AUTO_STOP_10MIN");
         finishBatch(); // The individual task cards stay in the notification shade.
+    };
+    private long activeTestDue;
+    private final Runnable testTimeout = () -> {
+        if (activeTestDue != 0L) finishBatch();
     };
     private MediaPlayer player;
     private Vibrator vibrator;
@@ -52,7 +57,48 @@ public final class TaskAlarmService extends Service {
         if (active != null) active.finishBatch();
     }
 
+    static void stopTest(long due) {
+        if (active != null && due != 0L && active.activeTestDue == due)
+            active.finishBatch();
+    }
+
+    private void startTest(long due) {
+        if (!ringingTasks.isEmpty()) {
+            DiagnosticLog.event("TASK_ALARM_TEST_SKIPPED_REAL_ALARM");
+            return;
+        }
+        if (!TimedAlarmTest.timely(due)) {
+            if (activeTestDue == 0L) acknowledgeAndStop();
+            return;
+        }
+        activeTestDue = due;
+        handler.removeCallbacks(testTimeout);
+        createSilentChannel();
+        startForeground(NOTIFICATION_ID, new NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_edhome).setContentTitle("EDHOME • alarm testowy")
+            .setContentText("Test zakończy się sam po 12 sekundach.")
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setOnlyAlertOnce(true).setOngoing(true)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Wycisz test",
+                TimedAlarmTest.stopAction(this, due)).build());
+        handler.postDelayed(testTimeout, TimedAlarmTest.RING_MS);
+        startRinging();
+        DiagnosticLog.event("TASK_ALARM_TEST_RINGING_STARTED");
+    }
+
+    private void acknowledgeAndStop() {
+        createSilentChannel();
+        startForeground(NOTIFICATION_ID, new NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_edhome).setContentTitle("EDHOME").build());
+        finishBatch();
+    }
+
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_TEST.equals(intent.getAction())) {
+            startTest(intent.getLongExtra(TimedAlarmTest.DUE, 0L));
+            return START_NOT_STICKY;
+        }
         if (intent == null || !ACTION_START.equals(intent.getAction())) {
             finishBatch();
             return START_NOT_STICKY;
@@ -62,15 +108,15 @@ public final class TaskAlarmService extends Service {
         String title = intent.getStringExtra("task_title");
         if (title == null || title.trim().isEmpty()) title = "Czynność";
         if (taskId <= 0 || occurrence == null || !ReminderReceiver.shouldRing(this, taskId, occurrence)) {
-            if (ringingTasks.isEmpty()) {
-                // startForegroundService must be acknowledged even if this delivery
-                // became stale while Android was starting the process/service.
-                createSilentChannel();
-                startForeground(NOTIFICATION_ID, new NotificationCompat.Builder(this, CHANNEL)
-                    .setSmallIcon(R.drawable.ic_edhome).setContentTitle("EDHOME").build());
-                finishBatch();
-            }
+            // A stale task must not interrupt a currently running test.
+            if (ringingTasks.isEmpty() && activeTestDue == 0L) acknowledgeAndStop();
             return START_NOT_STICKY;
+        }
+        // Real alarms always have priority, even while a test sound is playing.
+        if (activeTestDue != 0L) {
+            activeTestDue = 0L;
+            handler.removeCallbacks(testTimeout);
+            stopPlayback();
         }
         boolean first = ringingTasks.join(taskId, title, occurrence);
         createSilentChannel();
@@ -93,15 +139,19 @@ public final class TaskAlarmService extends Service {
 
     private void finishBatch() {
         handler.removeCallbacks(timeout);
+        handler.removeCallbacks(testTimeout);
+        activeTestDue = 0L;
         ringingTasks.clear();
         stopPlayback();
         stopForeground(true);
         stopSelf();
     }
 
-    private void createSilentChannel() {
+    private void createSilentChannel() { ensureSilentChannel(this); }
+
+    static void ensureSilentChannel(Context context) {
         if (Build.VERSION.SDK_INT < 26) return;
-        NotificationManager manager = (NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE);
+        NotificationManager manager = (NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null || manager.getNotificationChannel(CHANNEL) != null) return;
         NotificationChannel channel = new NotificationChannel(CHANNEL,
             "Aktywny alarm czynności", NotificationManager.IMPORTANCE_LOW);
@@ -172,7 +222,7 @@ public final class TaskAlarmService extends Service {
             player = candidate;
             TaskNotificationPreferences.setAlarmSource(candidate, this, sound);
             candidate.setOnPreparedListener(ready -> {
-                if (player != ready || ringingTasks.isEmpty()) return;
+                if (player != ready || (!isTestRinging() && ringingTasks.isEmpty())) return;
                 try {
                     player.setLooping(true);
                     player.start();
@@ -193,10 +243,12 @@ public final class TaskAlarmService extends Service {
         }
     }
 
+    private boolean isTestRinging() { return activeTestDue != 0L; }
+
     private void recoverSound(MediaPlayer failed, boolean fallback) {
         if (player != failed) return;
         releasePlayer();
-        if (fallback && !ringingTasks.isEmpty())
+        if (fallback && (isTestRinging() || !ringingTasks.isEmpty()))
             playSound(TaskNotificationPreferences.defaultAlarmSound(), false);
     }
 
@@ -219,6 +271,8 @@ public final class TaskAlarmService extends Service {
     @Override public void onDestroy() {
         if (active == this) active = null;
         handler.removeCallbacks(timeout);
+        handler.removeCallbacks(testTimeout);
+        activeTestDue = 0L;
         stopPlayback();
         super.onDestroy();
     }

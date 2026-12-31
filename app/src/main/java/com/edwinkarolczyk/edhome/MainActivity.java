@@ -25619,6 +25619,24 @@ public final class MainActivity extends Activity {
                 });
                 settingsYesNo(alarm,"Wibracje alarmu",TaskNotificationPreferences.ALARM_VIBRATION,true,null);
                 smallButton(alarm,"Odsłuchaj alarm (do 4 s)",this::previewTaskAlarm);
+                smallButton(alarm,"Sprawdź alarm za minutę",()->{
+                    switch(TimedAlarmTest.schedule(this)) {
+                        case SCHEDULED:
+                            alert("Test ustawiony za minutę. Zablokuj ekran. Alarm użyje "
+                                +"wybranego dźwięku i zakończy się sam po 12 sekundach.");
+                            break;
+                        case EXACT_ACCESS_REQUIRED:
+                            showSettingsPane("alarm_permissions");
+                            alert("Włącz dokładne alarmy w Androidzie i uruchom test ponownie.");
+                            break;
+                        case NOTIFICATIONS_BLOCKED:
+                            showSettingsPane("alarm_permissions");
+                            alert("Włącz powiadomienia i kanał aktywnego alarmu w ustawieniach Androida.");
+                            break;
+                        default:
+                            alert("Nie udało się zaplanować alarmu testowego.");
+                    }
+                });
             }
         }
 
@@ -25688,6 +25706,16 @@ public final class MainActivity extends Activity {
             });
             smallButton(notifications,"Ustawienia kanału przypomnień Android",
                 this::openTaskNotificationChannel);
+            if(BetaUpdater.isBeta() && Build.VERSION.SDK_INT>=26)
+                smallButton(notifications,"Kanał aktywnego alarmu Android",()->{
+                    Intent channel=new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())
+                        .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,TaskAlarmService.CHANNEL);
+                    try {
+                        TaskAlarmService.ensureSilentChannel(this);
+                        startActivity(channel);
+                    } catch(Exception error) { alert("Nie można otworzyć kanału aktywnego alarmu."); }
+                });
             notifications.addView(text("Alarmy Androida używają osobnego kanału "
                 +"powiadomień z dźwiękiem i wibracją. Tryb Nie przeszkadzać "
                 +"i ustawienia systemowe mogą wyciszyć sygnał.",12,false));
