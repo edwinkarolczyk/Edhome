@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 391,
-  "versionName": "1.01",
-  "changelog": "EDHOME Beta 1.01 — Po przytrzymaniu ikony EDHOME: „Zarządzaj projektami” otwiera listę projektów. „Szybka czynność” i „Skanuj NFC” pozostają dostępne. Na górze szczegółów grafitowego widoku projektu wraca wyszukiwanie i pełna nazwa ostatnio aktywnej czynności. Stuknięcie otwiera tę czynność. Wydanie tylko na Androida. Bez zmian w danych, Windows i Stable. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v1.01/edhome-beta.apk",
-  "sha256": "ab3429ff0db4ba39d8fcc647b63c9515af8b6d3c05399cac6e2e3da4132033c3"
+  "versionCode": 392,
+  "versionName": "1.02",
+  "changelog": "EDHOME Beta 1.02 — Po odtworzeniu ekranu aplikacja pamięta czynność i miejsce zdjęcia przy powrocie z aparatu lub galerii. Nowe zdjęcia mają ostrzejszy podgląd na telefonie; kopia i LAN zachowują dotychczasowe miniatury. Strzałki są u góry, a Zmień, Usuń i Zamknij w osobnym pasku. Ostatnia czynność wraca z historii pracy, a rozwinięta karta nie ucina czasu i pokazuje ikony dodania zdjęcia. Wydanie tylko na Androida. Windows i Stable bez zmian. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v1.02/edhome-beta.apk",
+  "sha256": "eb3837da464623ac845cc8e8df282c17b07e94019b3166fbf8c8f1d3c918ecd8"
 }
