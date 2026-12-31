@@ -1,8 +1,8 @@
 {
   "channel": "beta",
-  "versionCode": 394,
-  "versionName": "1.04",
-  "changelog": "EDHOME Beta 1.04 — Na ekranie głównym Androida pod ikoną Bety widnieje krótka nazwa „EDHOME 1.04”. Podpis automatycznie korzysta z numeru bieżącej wersji. Grafika ikony, skróty po jej przytrzymaniu, dane i funkcje aplikacji pozostają bez zmian. Wydanie tylko na Androida w kanale Beta. Stable bez zmian.",
-  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v1.04/edhome-beta.apk",
-  "sha256": "09817db4f8f17e8b2fb916bd60da45502e3cc25ee7e920b0141b294511f5001d"
+  "versionCode": 395,
+  "versionName": "1.05",
+  "changelog": "EDHOME Beta 1.05 — Ustawienia → Powiadomienia → Testy i dźwięki → Zwykłe powiadomienia: wybierz krótki plik audio do 30 sekund i 6 MB, sprawdź go na powiadomieniu testowym albo wróć do dźwięku systemowego. Alarmy o wybranej godzinie zachowują niezależny plik i ustawienia. Wersja przy ikonie aktualizuje się do „EDHOME 1.05”. Windows i Stable bez zmian. Stable bez zmian.",
+  "apkUrl": "https://github.com/edwinkarolczyk/Edhome/releases/download/beta-v1.05/edhome-beta.apk",
+  "sha256": "7ecab394e4e17125bde4a152b00f7c101b776df2c593eb354a915c0e67451878"
 }
