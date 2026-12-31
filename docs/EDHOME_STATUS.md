@@ -1,3 +1,10 @@
+## 2026-12-31 — Poprawki Projektów po audycie (Android Beta 1.02 / 392)
+
+- Po odtworzeniu ekranu aplikacja pamięta czynność i miejsce zdjęcia przy powrocie z aparatu lub galerii.
+- Nowe zdjęcia mają ostrzejszy podgląd na telefonie; kopia i LAN zachowują dotychczasowe miniatury. Strzałki są u góry, a Zmień, Usuń i Zamknij w osobnym pasku.
+- Ostatnia czynność wraca z historii pracy, a rozwinięta karta nie ucina czasu i pokazuje ikony dodania zdjęcia.
+- Wydanie tylko na Androida. Windows i Stable bez zmian.
+
 ## 2026-12-31 — Szybszy dostęp do Projektów (Android Beta 1.01 / 391)
 
 - Po przytrzymaniu ikony EDHOME: „Zarządzaj projektami” otwiera listę projektów. „Szybka czynność” i „Skanuj NFC” pozostają dostępne.
