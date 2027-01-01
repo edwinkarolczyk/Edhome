@@ -48,6 +48,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.FrameLayout;
 import android.widget.ArrayAdapter;
 import android.widget.AdapterView;
 import android.widget.Spinner;
@@ -5984,6 +5985,8 @@ public final class MainActivity extends Activity {
             +" • zaliczono z planu: "+projectTimeText(stats.doneMinutes)
             +" / "+projectTimeText(stats.totalMinutes),14,false));
         addProjectTimeProgress(summary,stats);
+        if(BetaUpdater.isBeta())smallButton(summary,"Statystyki ›",
+            ()->showProjectWorkTimeline(project));
         long[] lastBudgetLabor={Long.MIN_VALUE};
         bindProjectLaborSummary(summary,project.id,labor->{
             if(lastBudgetLabor[0]==labor)return;
@@ -6090,11 +6093,14 @@ public final class MainActivity extends Activity {
         nextLabel.setTextColor(subdued);
         nextLabel.setPadding(dp(10),0,0,0);
         statusRow.addView(nextLabel,new LinearLayout.LayoutParams(0,-2,1f));
-        addProjectSearch(id,true);
+        LinearLayout searchCard=addProjectSearch(id,true);
 
         LinearLayout progress=card();
         progress.setPadding(dp(14),dp(11),dp(14),dp(10));
-        graphiteCaption(progress,"POSTĘP PROJEKTU");
+        LinearLayout progressHeading=graphiteRow(progress,-2);
+        TextView progressCaption=text("POSTĘP PROJEKTU",10,true);
+        progressCaption.setTextColor(subdued);
+        progressHeading.addView(progressCaption,new LinearLayout.LayoutParams(0,-2,1f));
         LinearLayout totals=graphiteRow(progress,-2);
         totals.addView(text(stats.doneTasks+" z "+stats.tasks+" czynności",20,true),
             new LinearLayout.LayoutParams(0,-2,1f));
@@ -6111,6 +6117,11 @@ public final class MainActivity extends Activity {
         TextView worked=(TextView)elapsed.getChildAt(0);
         LinearLayout remaining=graphiteMetric(metrics,"Pozostało wg planu");
         ((TextView)remaining.getChildAt(0)).setText(projectTimeText(stats.remainingMinutes()));
+        if(BetaUpdater.isBeta()) {
+            TextView statistics=graphiteAction("Statystyki ›","Statystyki czasu projektu",false,
+                ()->showProjectWorkTimeline(project));
+            elapsed.addView(statistics,new LinearLayout.LayoutParams(-2,dp(44)));
+        }
 
         LinearLayout budget=card();
         budget.setPadding(dp(14),dp(10),dp(14),dp(10));
@@ -6150,6 +6161,7 @@ public final class MainActivity extends Activity {
         budgetFooter.addView(details,new LinearLayout.LayoutParams(-2,dp(44)));
         bindGraphiteProjectNumbers(id,project.budgetGrosz,stats,worked,spent,budgetBalance,budgetMeter);
 
+        configureGraphiteProjectCards(id,searchCard,progress,budget);
         LinearLayout tabs=graphiteRow(body,53);
         int selected=pendingProjectTaskFocusId>0L?0:graphiteProjectTabs.getOrDefault(id,0);
         if(pendingProjectTaskFocusId>0L)graphiteProjectTabs.put(id,0);
@@ -6206,6 +6218,227 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams importSize=new LinearLayout.LayoutParams(0,dp(48),1f);
         importSize.setMargins(dp(8),0,0,0);
         graphiteProjectDock.addView(csv,importSize);
+    }
+
+    /** Order is local to this phone and project; changing it never writes project data. */
+    private void configureGraphiteProjectCards(long id, LinearLayout search,
+            LinearLayout progress, LinearLayout budget) {
+        if (!BetaUpdater.isBeta()) return;
+        java.util.List<String> order = ProjectCardOrder.decode(
+            prefs.getString(ProjectCardOrder.key(id), ""));
+        java.util.Map<String, LinearLayout> cards = new java.util.LinkedHashMap<>();
+        cards.put("search", search);
+        cards.put("progress", progress);
+        cards.put("budget", budget);
+        int start = body.indexOfChild(search);
+        for (LinearLayout card : cards.values()) body.removeView(card);
+        for (String key : order) {
+            LinearLayout card = cards.get(key);
+            body.addView(card, start++);
+            String name = projectCardName(key);
+            TextView grip = graphiteAction("⠿", "Przenieś kartę: "+name, false,
+                () -> showProjectCardMove(id, key));
+            grip.setBackgroundColor(Color.TRANSPARENT);
+            LinearLayout heading = (LinearLayout)card.getChildAt(0);
+            heading.addView(grip, new LinearLayout.LayoutParams(dp(48),dp(44)));
+
+            final Object dragToken = cards;
+            View.OnLongClickListener begin = v -> {
+                android.content.ClipData drag = android.content.ClipData.newPlainText(
+                    "project_card", key);
+                View.DragShadowBuilder shadow = new View.DragShadowBuilder(card);
+                return Build.VERSION.SDK_INT >= 24
+                    ? v.startDragAndDrop(drag, shadow, dragToken, 0)
+                    : v.startDrag(drag, shadow, dragToken, 0);
+            };
+            grip.setOnLongClickListener(begin);
+            card.setOnLongClickListener(begin);
+            card.setOnDragListener((v, event) -> {
+                if (event.getLocalState()!=dragToken) return false;
+                switch(event.getAction()) {
+                    case android.view.DragEvent.ACTION_DRAG_ENTERED:
+                        v.setAlpha(.65f);
+                        break;
+                    case android.view.DragEvent.ACTION_DRAG_EXITED:
+                    case android.view.DragEvent.ACTION_DRAG_ENDED:
+                        v.setAlpha(1f);
+                        break;
+                    case android.view.DragEvent.ACTION_DROP:
+                        v.setAlpha(1f);
+                        android.content.ClipData clip = event.getClipData();
+                        if (clip==null || clip.getItemCount()!=1) return false;
+                        CharSequence source = clip.getItemAt(0).getText();
+                        if (source==null) return false;
+                        body.post(() -> moveProjectCard(id, source.toString(), key));
+                        break;
+                    default: break;
+                }
+                return true;
+            });
+        }
+    }
+
+    private static String projectCardName(String key) {
+        switch(key) {
+            case "search": return "Szukaj i ostatnia czynność";
+            case "progress": return "Postęp projektu";
+            case "budget": return "Budżet projektu";
+            default: throw new IllegalArgumentException("Nieznana karta projektu");
+        }
+    }
+
+    private void moveProjectCard(long id, String source, String target) {
+        if (!"projects".equals(screen) || selectedProjectId!=id) return;
+        java.util.List<String> order = ProjectCardOrder.decode(
+            prefs.getString(ProjectCardOrder.key(id), ""));
+        if (!ProjectCardOrder.move(order,source,target)) return;
+        prefs.edit().putString(ProjectCardOrder.key(id),String.join(",",order)).apply();
+        render();
+    }
+
+    private void showProjectCardMove(long id, String source) {
+        java.util.List<String> order = ProjectCardOrder.decode(
+            prefs.getString(ProjectCardOrder.key(id),""));
+        String[] positions = new String[order.size()];
+        for (int i=0;i<positions.length;i++)
+            positions[i]=(i+1)+". "+projectCardName(order.get(i));
+        graphiteDialog()
+            .setTitle("Przenieś: "+projectCardName(source))
+            .setSingleChoiceItems(positions,order.indexOf(source),(dialog,position)->{
+                dialog.dismiss();
+                moveProjectCard(id,source,order.get(position));
+            })
+            .setNeutralButton("Przywróć układ",(dialog,which)->{
+                prefs.edit().remove(ProjectCardOrder.key(id)).apply();
+                render();
+            })
+            .setNegativeButton("Anuluj",null).show();
+    }
+
+    private String projectTimelineTime(long millis) {
+        if (millis>0 && millis<60_000L) return "< 1 min";
+        return projectTimeText((int)Math.min(Integer.MAX_VALUE,millis/60_000L));
+    }
+
+    private void showProjectWorkTimeline(ProjectStore.Project project) {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(13),0,dp(13),dp(12));
+        content.setBackgroundColor(bg);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content, new ScrollView.LayoutParams(-1,-2));
+        int[] range={7};
+        LocalDate[] selection={null};
+        Runnable rebuild = new Runnable() {
+            @Override public void run() {
+                renderProjectWorkTimeline(project.id,content,range,selection,this);
+            }
+        };
+        rebuild.run();
+        AlertDialog.Builder builder = skin.graphite()?graphiteDialog():new AlertDialog.Builder(this);
+        builder.setTitle("Statystyki · "+project.name).setView(scroll)
+            .setPositiveButton("Zamknij",null).show();
+    }
+
+    private void renderProjectWorkTimeline(long id, LinearLayout content, int[] range,
+            LocalDate[] selection, Runnable rebuild) {
+        content.removeAllViews();
+        ProjectWorkTimeline timeline = ProjectStore.workTimeline(db.getReadableDatabase(),
+            id,System.currentTimeMillis(),java.time.ZoneId.systemDefault(),range[0]);
+        long total=0L, peak=0L;
+        int workingDays=0;
+        for (ProjectWorkTimeline.Day day : timeline.days) {
+            total+=day.millis;
+            peak=Math.max(peak,day.millis);
+            if (day.millis>0L) workingDays++;
+        }
+        LinearLayout tabs=graphiteRow(content,48);
+        for (int n : new int[]{7,30}) {
+            TextView tab=graphiteAction(n+" dni","Pokaż ostatnie "+n+" dni",n==range[0],()->{
+                if (range[0]!=n) { range[0]=n; selection[0]=null; rebuild.run(); }
+            });
+            tab.setSelected(n==range[0]);
+            LinearLayout.LayoutParams width=new LinearLayout.LayoutParams(0,-1,1f);
+            width.setMargins(dp(2),dp(2),dp(2),dp(2));
+            tabs.addView(tab,width);
+        }
+        content.addView(text(projectTimelineTime(total)+"  ·  dni z pracą: "+workingDays,18,true));
+        TextView source=text("Czas z zapisów Start/Stop, także z podprojektów. "
+            +"Bieżąca sesja liczona do chwili odczytu.",12,false);
+        source.setTextColor(subdued);
+        content.addView(source);
+
+        DateTimeFormatter shortDate=DateTimeFormatter.ofPattern("dd.MM");
+        DateTimeFormatter fullDate=DateTimeFormatter.ofPattern(
+            "EEEE, d MMMM",Locale.forLanguageTag("pl-PL"));
+        HorizontalScrollView chartScroll=new HorizontalScrollView(this);
+        chartScroll.setFillViewport(true);
+        LinearLayout chart=new LinearLayout(this);
+        chart.setOrientation(LinearLayout.HORIZONTAL);
+        chartScroll.addView(chart,new HorizontalScrollView.LayoutParams(-2,-2));
+        content.addView(chartScroll,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout details=new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        content.addView(details,new LinearLayout.LayoutParams(-1,-2));
+        java.util.List<LinearLayout> columns=new java.util.ArrayList<>();
+        java.util.List<View> bars=new java.util.ArrayList<>();
+        final int chartHeight=88;
+        ProjectWorkTimeline.Day preferred=timeline.days.get(timeline.days.size()-1);
+        for (int i=timeline.days.size()-1;i>=0;i--)
+            if(timeline.days.get(i).millis>0L) { preferred=timeline.days.get(i); break; }
+        if (selection[0]==null) selection[0]=preferred.date;
+        java.util.function.Consumer<ProjectWorkTimeline.Day> showDay = day -> {
+            selection[0]=day.date;
+            for (int i=0;i<columns.size();i++) {
+                boolean chosen=timeline.days.get(i).date.equals(day.date);
+                columns.get(i).setSelected(chosen);
+                columns.get(i).setBackgroundColor(chosen?skin.iconBacking:Color.TRANSPARENT);
+                bars.get(i).setBackgroundColor(timeline.days.get(i).millis==0L?
+                    skin.outline:(chosen?accent:subdued));
+            }
+            details.removeAllViews();
+            details.addView(text(day.date.format(fullDate)+"  ·  "+projectTimelineTime(day.millis),16,true));
+            if (day.tasks.isEmpty()) {
+                details.addView(text("Brak zarejestrowanej pracy tego dnia.",13,false));
+                return;
+            }
+            java.util.List<ProjectWorkTimeline.Task> items=new java.util.ArrayList<>(day.tasks.values());
+            items.sort((a,b)->Long.compare(b.millis,a.millis));
+            for (ProjectWorkTimeline.Task task:items)
+                details.addView(text(projectTimelineTime(task.millis)+"  ·  "+task.title,14,false));
+        };
+        for (ProjectWorkTimeline.Day day : timeline.days) {
+            LinearLayout column=new LinearLayout(this);
+            column.setOrientation(LinearLayout.VERTICAL);
+            column.setGravity(Gravity.CENTER_HORIZONTAL);
+            column.setFocusable(true);
+            column.setContentDescription(day.date.format(fullDate)+" · "+projectTimelineTime(day.millis));
+            column.setOnClickListener(v->showDay.accept(day));
+            FrameLayout track=new FrameLayout(this);
+            column.addView(track,new LinearLayout.LayoutParams(-1,dp(chartHeight)));
+            View bar=new View(this);
+            int height=day.millis==0L?1:Math.max(3,(int)Math.round(chartHeight*(double)day.millis/peak));
+            track.addView(bar,new FrameLayout.LayoutParams(dp(13),dp(height),
+                Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
+            TextView label=text(day.date.format(shortDate),10,false);
+            label.setGravity(Gravity.CENTER);
+            label.setPadding(0,0,0,0);
+            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            column.addView(label,new LinearLayout.LayoutParams(-1,dp(24)));
+            int columnWidth=range[0]==7?37:45;
+            chart.addView(column,new LinearLayout.LayoutParams(dp(columnWidth),-2,
+                range[0]==7?1f:0f));
+            columns.add(column);
+            bars.add(bar);
+        }
+        ProjectWorkTimeline.Day selected=preferred;
+        for (ProjectWorkTimeline.Day day : timeline.days)
+            if (day.date.equals(selection[0])) { selected=day; break; }
+        showDay.accept(selected);
+        if (range[0]==30) {
+            int scrollDay=timeline.days.indexOf(selected);
+            chartScroll.post(() -> chartScroll.scrollTo(Math.max(0,dp(45*(scrollDay-3))),0));
+        }
     }
 
     private void bindGraphiteProjectNumbers(long id,Long limit,ProjectStore.Stats stats,
@@ -6342,7 +6575,7 @@ public final class MainActivity extends Activity {
         addProjectSearch(projectId,false);
     }
 
-    private void addProjectSearch(long projectId,boolean keepHeader) {
+    private LinearLayout addProjectSearch(long projectId,boolean keepHeader) {
         LinearLayout content=body;
         EditText query=newTextInput();
         query.setSingleLine(true);
@@ -6350,7 +6583,11 @@ public final class MainActivity extends Activity {
         if(keepHeader)query.setHint("Szukaj czynności, zakupów, materiałów…");
         query.setCompoundDrawablePadding(dp(8));
         LinearLayout searchCard=card();
-        searchCard.addView(query);
+        int firstCardIndex=content.indexOfChild(searchCard);
+        if (keepHeader&&BetaUpdater.isBeta()) {
+            LinearLayout searchHeading=graphiteRow(searchCard,-2);
+            searchHeading.addView(query,new LinearLayout.LayoutParams(0,-2,1f));
+        } else searchCard.addView(query);
         LinearLayout results=new LinearLayout(this);
         results.setOrientation(LinearLayout.VERTICAL);
         if(!keepHeader)searchCard.addView(results);
@@ -6384,7 +6621,8 @@ public final class MainActivity extends Activity {
                     hidden.clear();
                     return;
                 }
-                int first=keepHeader?content.indexOfChild(searchCard)+1:0;
+                int first=keepHeader
+                    ?(BetaUpdater.isBeta()?firstCardIndex:content.indexOfChild(searchCard)+1):0;
                 for(int i=first;i<content.getChildCount();i++) {
                     View child=content.getChildAt(i);
                     if(child!=searchCard) {
@@ -6395,6 +6633,7 @@ public final class MainActivity extends Activity {
             }
             public void afterTextChanged(android.text.Editable value) {}
         });
+        return searchCard;
     }
 
     private ProjectStore.TaskItem findProjectTask(long rootId,long taskId) {
