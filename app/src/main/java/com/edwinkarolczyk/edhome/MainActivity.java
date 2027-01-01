@@ -787,6 +787,14 @@ public final class MainActivity extends Activity {
     private LinearLayout graphiteProjectDock;
     private final java.util.Map<Long,Integer> graphiteProjectTabs=new java.util.HashMap<>();
     private boolean homeEditMode;
+    private static final String HOME_GLANCE_ENABLED = "home_glance_enabled";
+    private static final String HOME_GLANCE_AUTO = "home_glance_auto";
+    private static final String HOME_GLANCE_ORDER = "home_glance_order";
+    private String homeGlanceSelected;
+    private LinearLayout homeGlanceDock;
+    private Runnable homeGlanceTick;
+    private Runnable homeGlanceRefresh;
+    private boolean homeGlanceResumed;
     private ScrollView pageScroll;
     // Screen-local scroll: same-screen rerenders never jump to the top.
     private final java.util.Map<String,Integer> screenScrollY =
@@ -1015,6 +1023,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onPause() {
+        homeGlanceResumed=false;
+        stopHomeGlanceRotation();
         stopTaskAlarmPreview();
         disableNfcReaderMode();
         // Hide every private view BEFORE dropping FLAG_SECURE or taking a Recents snapshot.
@@ -1056,6 +1066,9 @@ public final class MainActivity extends Activity {
 
     @Override public void onResume() {
         super.onResume();
+        homeGlanceResumed=true;
+        if(homeGlanceRefresh!=null)homeGlanceRefresh.run();
+        scheduleHomeGlanceRotation();
         if (BetaUpdater.isBeta()) unlocked = true;
         refreshNfcReaderMode();
         android.content.SharedPreferences reminderPrefs=getSharedPreferences(
@@ -2135,6 +2148,15 @@ public final class MainActivity extends Activity {
         pendingProjectTaskFocusView=null;
         pendingTaskFocusView=null;
         graphiteProjectDock=null;
+        stopHomeGlanceRotation();
+        homeGlanceDock=null;
+        homeGlanceTick=null;
+        homeGlanceRefresh=null;
+        java.util.List<String> homeGlanceCards=BetaUpdater.isBeta()&&unlocked
+                &&"home".equals(screen)&&!homeEditMode
+                &&prefs.getBoolean(HOME_GLANCE_ENABLED,true)
+            ? HomeGlanceCards.decode(prefs.getString(HOME_GLANCE_ORDER,null))
+            : java.util.Collections.emptyList();
         boolean graphiteProject=skin.graphite()&&"projects".equals(screen)&&selectedProjectId>0L;
         root.removeAllViews();
         if (structuredInterfaceShell()) root.setBackground(skin.page(this));
@@ -2165,7 +2187,7 @@ public final class MainActivity extends Activity {
             dp(pageSide), fullCalendarMonth ? 0 : dp(12));
         scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
         LinearLayout.LayoutParams scrollParams = (structuredInterfaceShell()||graphiteProject
-            ||"settings".equals(screen))
+            ||"settings".equals(screen)||!homeGlanceCards.isEmpty())
             ? new LinearLayout.LayoutParams(-1, 0, 1f)
             : new LinearLayout.LayoutParams(-1, -1);
         if (fullCalendarMonth) {
@@ -2185,6 +2207,7 @@ public final class MainActivity extends Activity {
             switch (screen) {
                 case "tasks": tasks(); break;
                 case "projects": projects(); break;
+                case "home_active_projects": homeGlanceActiveProjects(); break;
                 case "timers": timers(); break;
                 case "waste": waste(); break;
                 case "members": members(); break;
@@ -2218,6 +2241,7 @@ public final class MainActivity extends Activity {
                 default: home();
             }
         }
+        if(!homeGlanceCards.isEmpty()) addHomeGlanceDock(homeGlanceCards);
         if(graphiteProjectDock!=null)root.addView(graphiteProjectDock);
         else if (unlocked && !("calendar".equals(screen)
                 && "month".equals(calendarView))) {
@@ -3279,6 +3303,213 @@ public final class MainActivity extends Activity {
                 return (TextView)child;
         }
         return null;
+    }
+
+    private void stopHomeGlanceRotation() {
+        if(homeGlanceDock!=null&&homeGlanceTick!=null)
+            homeGlanceDock.removeCallbacks(homeGlanceTick);
+    }
+
+    private void scheduleHomeGlanceRotation() {
+        stopHomeGlanceRotation();
+        if(!homeGlanceResumed||homeGlanceDock==null||homeGlanceTick==null
+                ||!prefs.getBoolean(HOME_GLANCE_AUTO,false))return;
+        android.view.accessibility.AccessibilityManager accessibility=
+            (android.view.accessibility.AccessibilityManager)
+                getSystemService(Context.ACCESSIBILITY_SERVICE);
+        if(accessibility!=null&&accessibility.isTouchExplorationEnabled())return;
+        homeGlanceDock.postDelayed(homeGlanceTick,8000L);
+    }
+
+    private void openHomeGlanceSettings() {
+        pushNavigationState();
+        prefs.edit().putString("settings_selected_tab","appearance").apply();
+        settingsPane="home_glance";
+        screenScrollY.put("settings",0);
+        navigateTo("settings",false);
+    }
+
+    private void homeGlanceSettings() {
+        LinearLayout panel=settingsPanel("Dolny pasek Startu",
+            "Nie przewija się z kafelkami. Ukrycie nie kasuje wyboru kart.");
+        settingsYesNo(panel,"Pokaż dolny pasek",HOME_GLANCE_ENABLED,true,null);
+        settingsYesNo(panel,"Zmieniaj kartę co 8 sekund",HOME_GLANCE_AUTO,false,null);
+        panel.addView(text("Przy dotknięciu przewijanie zatrzymuje się i wznawia po chwili. "
+            +"Karty możesz zmieniać również ręcznie.",12,false));
+        java.util.List<String> cards=HomeGlanceCards.decode(
+            prefs.getString(HOME_GLANCE_ORDER,null));
+        panel.addView(text("Karty i kolejność",16,true));
+        if(cards.isEmpty())panel.addView(text("Nie wybrano kart. Pasek będzie ukryty.",12,false));
+        java.util.ArrayList<String> order=new java.util.ArrayList<>(cards);
+        for(String key:HomeGlanceCards.keys())if(!order.contains(key))order.add(key);
+        for(String key:order) {
+            LinearLayout row=new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            android.widget.CheckBox check=new android.widget.CheckBox(this);
+            check.setText(HomeGlanceCards.label(key));
+            check.setTextColor(ink);
+            check.setButtonTintList(ColorStateList.valueOf(accent));
+            check.setMinimumHeight(dp(48));
+            check.setChecked(cards.contains(key));
+            check.setOnCheckedChangeListener((view,enabled)->saveHomeGlanceOrder(
+                HomeGlanceCards.select(cards,key,enabled)));
+            row.addView(check,new LinearLayout.LayoutParams(0,-2,1f));
+            int position=cards.indexOf(key);
+            if(position>0)row.addView(graphiteAction("↑","Przesuń wyżej: "+HomeGlanceCards.label(key),
+                false,()->saveHomeGlanceOrder(HomeGlanceCards.move(cards,key,-1))),
+                new LinearLayout.LayoutParams(dp(48),dp(48)));
+            if(position>=0&&position<cards.size()-1)
+                row.addView(graphiteAction("↓","Przesuń niżej: "+HomeGlanceCards.label(key),
+                    false,()->saveHomeGlanceOrder(HomeGlanceCards.move(cards,key,1))),
+                    new LinearLayout.LayoutParams(dp(48),dp(48)));
+            panel.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        }
+    }
+
+    private void saveHomeGlanceOrder(java.util.List<String> cards) {
+        prefs.edit().putString(HOME_GLANCE_ORDER,String.join(",",cards)).apply();
+        render();
+    }
+
+    private void addHomeGlanceDock(java.util.List<String> cards) {
+        LinearLayout dock=new LinearLayout(this);
+        homeGlanceDock=dock;
+        dock.setGravity(Gravity.CENTER_VERTICAL);
+        dock.setPadding(dp(12),dp(4),dp(12),dp(4));
+        dock.setBackgroundColor(bg);
+        int[] index={Math.max(0,cards.indexOf(homeGlanceSelected))};
+        TextView value=graphiteAction("","",false,
+            ()->openHomeGlanceCard(cards.get(index[0])));
+        value.setSingleLine(true);
+        value.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        value.setTextSize(15);
+        Runnable showCard=()->{
+            String key=cards.get(index[0]);
+            homeGlanceSelected=key;
+            String label=HomeGlanceCards.label(key)+" · "+homeGlanceValue(key);
+            value.setText(label);
+            value.setContentDescription(label+", otwórz");
+        };
+        java.util.function.IntConsumer flip=direction->{
+            index[0]=HomeGlanceCards.step(index[0],direction,cards.size());
+            showCard.run();
+            scheduleHomeGlanceRotation();
+        };
+        if(cards.size()>1) {
+            dock.addView(graphiteAction("‹","Poprzednia karta",false,()->flip.accept(-1)),
+                new LinearLayout.LayoutParams(dp(48),dp(48)));
+            homeGlanceTick=()->{
+                if(homeGlanceDock==dock&&dock.isAttachedToWindow()
+                        &&dock.hasWindowFocus()&&homeGlanceResumed)flip.accept(1);
+                else if(homeGlanceDock==dock)scheduleHomeGlanceRotation();
+            };
+        }
+        LinearLayout.LayoutParams fill=new LinearLayout.LayoutParams(0,-2,1f);
+        fill.setMargins(dp(4),0,dp(4),0);
+        dock.addView(value,fill);
+        if(cards.size()>1)
+            dock.addView(graphiteAction("›","Następna karta",false,()->flip.accept(1)),
+                new LinearLayout.LayoutParams(dp(48),dp(48)));
+        dock.addView(graphiteAction("⚙","Ustawienia dolnego paska Startu",false,
+            this::openHomeGlanceSettings),new LinearLayout.LayoutParams(dp(48),dp(48)));
+        float[] start={0f,0f};
+        value.setOnTouchListener((v,event)->{
+            switch(event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    start[0]=event.getX();
+                    start[1]=event.getY();
+                    stopHomeGlanceRotation();
+                    break;
+                case MotionEvent.ACTION_UP:
+                    float dx=event.getX()-start[0];
+                    float dy=event.getY()-start[1];
+                    if(cards.size()>1&&Math.abs(dx)>dp(28)&&Math.abs(dx)>Math.abs(dy)) {
+                        v.setPressed(false);
+                        flip.accept(dx<0?1:-1);
+                        return true;
+                    }
+                    scheduleHomeGlanceRotation();
+                    break;
+                case MotionEvent.ACTION_CANCEL:
+                    scheduleHomeGlanceRotation();
+                    break;
+            }
+            return false;
+        });
+        homeGlanceRefresh=showCard;
+        showCard.run();
+        root.addView(dock,new LinearLayout.LayoutParams(-1,-2));
+        scheduleHomeGlanceRotation();
+    }
+
+    private String homeGlanceValue(String key) {
+        SQLiteDatabase data=db.getReadableDatabase();
+        String today=LocalDate.now().toString();
+        String query;
+        String[] args=null;
+        switch(key) {
+            case "projects": query="SELECT COUNT(*) FROM projects WHERE status='active'"; break;
+            case "shopping": query="SELECT COUNT(*) FROM shopping_items WHERE checked=0"; break;
+            case "waste":
+                try(Cursor c=data.rawQuery("SELECT MIN(due_date) FROM tasks "
+                        +"WHERE task_kind='waste' AND done=0 AND due_date>=?",
+                        new String[]{today})) {
+                    if(c.moveToFirst()&&!c.isNull(0))
+                        return LocalDate.parse(c.getString(0))
+                            .format(DateTimeFormatter.ofPattern("dd.MM"));
+                } catch(java.time.format.DateTimeParseException invalid) {
+                    return "sprawdź termin";
+                }
+                return "brak terminu";
+            default:
+                query="SELECT COUNT(*) FROM tasks WHERE done=0 AND due_date"
+                    +("today".equals(key)?"=?":"<?")+ProjectStore.mainTaskClause(data,"tasks");
+                args=new String[]{today};
+        }
+        try(Cursor c=data.rawQuery(query,args)) {
+            return c.moveToFirst()?Integer.toString(c.getInt(0)):"0";
+        }
+    }
+
+    private void openHomeGlanceCard(String key) {
+        switch(key) {
+            case "projects": go("home_active_projects"); break;
+            case "shopping": go("shopping"); break;
+            case "waste": go("waste"); break;
+            default:
+                pushNavigationState();
+                tasksFilter=key;
+                tasksPage=0;
+                screenScrollY.put("tasks",0);
+                navigateTo("tasks",false);
+        }
+    }
+
+    private void homeGlanceActiveProjects() {
+        header("Aktywne projekty");
+        int count=0;
+        try(Cursor c=db.getReadableDatabase().rawQuery(
+                "SELECT id,name,parent_id FROM projects WHERE status='active' "
+                +"ORDER BY name COLLATE NOCASE,id",null)) {
+            while(c.moveToNext()) {
+                long id=c.getLong(0);
+                String label=c.isNull(2)?c.getString(1):projectPath(id);
+                button(label,()->{
+                    pushNavigationState();
+                    selectedProjectId=id;
+                    screenScrollY.put("projects",0);
+                    navigateTo("projects",false);
+                });
+                count++;
+            }
+        }
+        if(count==0)note("Nie ma aktywnych projektów.");
+        button("Wszystkie projekty",()->{
+            pushNavigationState();
+            selectedProjectId=0;
+            screenScrollY.put("projects",0);
+            navigateTo("projects",false);
+        });
     }
 
     private void home() {
@@ -24734,6 +24965,9 @@ public final class MainActivity extends Activity {
             case "appearance":
                 settingsChoice("appearance","Motyw aplikacji",skin.name);
                 settingsChoice("home_layout","Układ Startu","Interfejs i liczba kafelków");
+                if(BetaUpdater.isBeta())
+                    settingsChoice("home_glance","Dolny pasek Startu",
+                        prefs.getBoolean(HOME_GLANCE_ENABLED,true)?"Włączony":"Wyłączony");
                 settingsChoice("tile_art","Ikony i grafiki","Ikony 3D i tła kafelków");
                 settingsChoice("tile_gestures","Gesty kafelków","Czas przytrzymania kafelków i przeciągania");
                 break;
@@ -25274,6 +25508,11 @@ public final class MainActivity extends Activity {
         final String selected=settingsPane;
         if(selected.isEmpty()) {
             settingsOverview(settingsSelectedTab());
+            return;
+        }
+
+        if(BetaUpdater.isBeta()&&"home_glance".equals(selected)) {
+            homeGlanceSettings();
             return;
         }
 
