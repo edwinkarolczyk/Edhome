@@ -524,6 +524,27 @@ final class ProjectStore {
         }
     }
 
+    static ProjectWorkTimeline workTimeline(SQLiteDatabase db, long projectId,
+            long now, java.time.ZoneId zone, int dayCount) {
+        ProjectWorkTimeline result = new ProjectWorkTimeline(now, zone, dayCount);
+        Set<Long> projects = descendantIds(db, projectId);
+        if (projects.isEmpty()) return result;
+        String[] params = java.util.Arrays.copyOf(args(projects), projects.size()+2);
+        params[projects.size()] = Long.toString(now);
+        params[projects.size()+1] = Long.toString(result.start());
+        try (Cursor c = db.rawQuery(
+                "SELECT t.id,t.title,s.started_at,s.ended_at "
+                +"FROM project_task_work_sessions s JOIN tasks t ON t.id=s.task_id "
+                +"WHERE t.project_id IN ("+inClause(projects)+") AND s.started_at<? "
+                +"AND (s.ended_at IS NULL OR s.ended_at>?) "
+                +"ORDER BY s.started_at,s.id", params)) {
+            while (c.moveToNext())
+                result.add(c.getLong(0), c.getString(1), c.getLong(2),
+                    c.isNull(3)?null:c.getLong(3));
+        }
+        return result;
+    }
+
     static Stats stats(SQLiteDatabase db,long projectId) {
         Set<Long> ids=descendantIds(db,projectId);
         if(ids.isEmpty())return new Stats(0,0,0,0,0,0,0,0,0,false);
