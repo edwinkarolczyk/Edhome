@@ -1024,9 +1024,9 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onPause() {
+        stopTaskAlarmPreview();
         homeGlanceResumed=false;
         stopHomeGlanceRotation();
-        stopTaskAlarmPreview();
         disableNfcReaderMode();
         // Hide every private view BEFORE dropping FLAG_SECURE or taking a Recents snapshot.
         if (privateAuthDialog != null) {
