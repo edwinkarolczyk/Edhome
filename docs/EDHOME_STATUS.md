@@ -1,3 +1,10 @@
+## 2027-01-01 — Dolny pasek Startu i statystyki Projektów (Android Beta 1.06 / 396)
+
+- Start: przypięty pasek z kartami i opcjonalną rotacją co 8 sekund. Ustawienia → Wygląd → Dolny pasek Startu pozwala go ukryć, wybrać karty i ustawić kolejność. Kafelki bez zmian.
+- Projekty: Statystyki przy czasie z licznika pokazują wykres za 7 lub 30 dni. Dotknięcie dnia pokazuje czas według czynności.
+- W grafitowym widoku można przestawiać karty Wyszukiwanie, Postęp i Budżet; EDHOME pamięta kolejność osobno dla każdego projektu.
+- Pod ikoną Androida widnieje EDHOME 1.06. Windows i Stable bez zmian.
+
 ## 2026-12-31 — Własny dźwięk zwykłych przypomnień (Android Beta 1.05 / 395)
 
 - Ustawienia → Powiadomienia → Testy i dźwięki → Zwykłe powiadomienia: wybierz krótki plik audio do 30 sekund i 6 MB, sprawdź go na powiadomieniu testowym albo wróć do dźwięku systemowego.
